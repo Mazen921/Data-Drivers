@@ -1,0 +1,34 @@
+﻿reporter_key,occp_cod,occp_label,is_healthcare_professional_flag,rept_cod,rept_label,i_f_code,i_f_label
+2:HP|5:30DAY|1:I,HP,Other / Unmapped,False,30DAY,Other / Unmapped,I,Initial
+2:MD|3:PER|1:F,MD,Physician,True,PER,Periodic,F,Follow-up
+2:CN|3:PER|1:I,CN,Consumer,False,PER,Periodic,I,Initial
+2:CN|5:30DAY|1:F,CN,Consumer,False,30DAY,Other / Unmapped,F,Follow-up
+2:PH|3:PER|1:I,PH,Pharmacist,True,PER,Periodic,I,Initial
+2:MD|5:30DAY|1:I,MD,Physician,True,30DAY,Other / Unmapped,I,Initial
+7:UNKNOWN|3:PER|1:I,UNKNOWN,Unknown,False,PER,Periodic,I,Initial
+2:LW|3:PER|1:I,LW,Lawyer,False,PER,Periodic,I,Initial
+7:UNKNOWN|3:EXP|1:F,UNKNOWN,Unknown,False,EXP,Expedited,F,Follow-up
+2:CN|3:EXP|1:F,CN,Consumer,False,EXP,Expedited,F,Follow-up
+2:MD|3:EXP|1:I,MD,Physician,True,EXP,Expedited,I,Initial
+2:HP|3:PER|1:F,HP,Other / Unmapped,False,PER,Periodic,F,Follow-up
+2:LW|3:EXP|1:I,LW,Lawyer,False,EXP,Expedited,I,Initial
+7:UNKNOWN|3:DIR|1:I,UNKNOWN,Unknown,False,DIR,Direct,I,Initial
+2:HP|3:DIR|1:I,HP,Other / Unmapped,False,DIR,Direct,I,Initial
+2:HP|3:EXP|1:F,HP,Other / Unmapped,False,EXP,Expedited,F,Follow-up
+2:PH|3:EXP|1:F,PH,Pharmacist,True,EXP,Expedited,F,Follow-up
+2:CN|3:DIR|1:I,CN,Consumer,False,DIR,Direct,I,Initial
+2:MD|5:30DAY|1:F,MD,Physician,True,30DAY,Other / Unmapped,F,Follow-up
+7:UNKNOWN|3:PER|1:F,UNKNOWN,Unknown,False,PER,Periodic,F,Follow-up
+2:PH|3:DIR|1:I,PH,Pharmacist,True,DIR,Direct,I,Initial
+2:MD|3:PER|1:I,MD,Physician,True,PER,Periodic,I,Initial
+2:CN|3:PER|1:F,CN,Consumer,False,PER,Periodic,F,Follow-up
+2:LW|3:PER|1:F,LW,Lawyer,False,PER,Periodic,F,Follow-up
+2:PH|3:PER|1:F,PH,Pharmacist,True,PER,Periodic,F,Follow-up
+2:HP|5:30DAY|1:F,HP,Other / Unmapped,False,30DAY,Other / Unmapped,F,Follow-up
+2:HP|3:PER|1:I,HP,Other / Unmapped,False,PER,Periodic,I,Initial
+2:LW|3:EXP|1:F,LW,Lawyer,False,EXP,Expedited,F,Follow-up
+2:MD|3:EXP|1:F,MD,Physician,True,EXP,Expedited,F,Follow-up
+2:PH|3:EXP|1:I,PH,Pharmacist,True,EXP,Expedited,I,Initial
+2:HP|3:EXP|1:I,HP,Other / Unmapped,False,EXP,Expedited,I,Initial
+2:CN|3:EXP|1:I,CN,Consumer,False,EXP,Expedited,I,Initial
+7:UNKNOWN|3:EXP|1:I,UNKNOWN,Unknown,False,EXP,Expedited,I,Initial

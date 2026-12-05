@@ -1,0 +1,100 @@
+﻿country_code,region,is_us_flag,is_unknown_flag
+NORWAY,Europe,False,False
+PANAMA,The Americas,False,False
+MONTENEGRO,Europe,False,False
+AFGHANISTAN,Asia,False,False
+KENYA,Sub-Saharan Africa,False,False
+SWITZERLAND,Europe,False,False
+CAMBODIA,Asia,False,False
+POLAND,Europe,False,False
+MEXICO,The Americas,False,False
+GEORGIA,Europe,False,False
+JORDAN,MENA,False,False
+BELGIUM,Europe,False,False
+COSTA RICA,The Americas,False,False
+CANADA,The Americas,False,False
+GERMANY,Europe,False,False
+BULGARIA,Europe,False,False
+PUERTO RICO,The Americas,False,False
+JAPAN,Asia,False,False
+MYANMAR,Asia,False,False
+UNKNOWN,Unknown,False,True
+UNITED KINGDOM,Europe,False,False
+ARGENTINA,The Americas,False,False
+PAKISTAN,Asia,False,False
+HONG KONG,Asia,False,False
+UKRAINE,Europe,False,False
+COLOMBIA,The Americas,False,False
+ISRAEL,MENA,False,False
+GUATEMALA,The Americas,False,False
+LEBANON,MENA,False,False
+GHANA,Sub-Saharan Africa,False,False
+MALTA,Europe,False,False
+FINLAND,Europe,False,False
+CYPRUS,Europe,False,False
+ROMANIA,Europe,False,False
+CAMEROON,Sub-Saharan Africa,False,False
+NIGERIA,Sub-Saharan Africa,False,False
+KUWAIT,MENA,False,False
+UNITED STATES MINOR OUTLYING ISLANDS,The Americas,False,False
+IRAQ,MENA,False,False
+PHILIPPINES,Asia,False,False
+IRELAND,Europe,False,False
+GREECE,Europe,False,False
+TURKEY,Europe,False,False
+CZECH REPUBLIC,Europe,False,False
+ECUADOR,The Americas,False,False
+SLOVENIA,Europe,False,False
+VIETNAM,Asia,False,False
+PERU,The Americas,False,False
+AUSTRALIA,Oceania,False,False
+EGYPT,MENA,False,False
+NEW ZEALAND,Oceania,False,False
+DOMINICAN REPUBLIC,The Americas,False,False
+ITALY,Europe,False,False
+BANGLADESH,Asia,False,False
+ZIMBABWE,Sub-Saharan Africa,False,False
+EUROPEAN UNION,Europe,False,False
+NORTH KOREA,Asia,False,False
+RUSSIA,Europe,False,False
+LATVIA,Europe,False,False
+NEW CALEDONIA,Oceania,False,False
+THAILAND,Asia,False,False
+SINGAPORE,Asia,False,False
+SLOVAKIA,Europe,False,False
+UZBEKISTAN,Asia,False,False
+FRANCE,Europe,False,False
+PORTUGAL,Europe,False,False
+TAIWAN,Asia,False,False
+FIJI,Oceania,False,False
+INDIA,Asia,False,False
+SPAIN,Europe,False,False
+NETHERLANDS,Europe,False,False
+BURKINA FASO,Sub-Saharan Africa,False,False
+UNITED STATES,The Americas,True,False
+SWEDEN,Europe,False,False
+IRAN,MENA,False,False
+SUDAN,MENA,False,False
+LITHUANIA,Europe,False,False
+PALESTINE,MENA,False,False
+BRAZIL,The Americas,False,False
+CHINA,Asia,False,False
+CHILE,The Americas,False,False
+ESTONIA,Europe,False,False
+HONDURAS,The Americas,False,False
+CROATIA,Europe,False,False
+LUXEMBOURG,Europe,False,False
+KAZAKHSTAN,Asia,False,False
+SERBIA,Europe,False,False
+DENMARK,Europe,False,False
+SOUTH KOREA,Asia,False,False
+SOUTH AFRICA,Sub-Saharan Africa,False,False
+MALAYSIA,Asia,False,False
+UNITED ARAB EMIRATES,MENA,False,False
+INDONESIA,Asia,False,False
+BELARUS,Europe,False,False
+AUSTRIA,Europe,False,False
+HUNGARY,Europe,False,False
+TUNISIA,MENA,False,False
+SAUDI ARABIA,MENA,False,False
+NICARAGUA,The Americas,False,False
