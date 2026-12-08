@@ -1215,10 +1215,68 @@ def _clean_timeline_drugset(values) -> set[str]:
     return cleaned
 
 
-def render_timeline(reports, colors, labels):
+def _open_popup(title: str, body, width: str = "large") -> None:
+    """Open `body()` inside a modal pop-up window (st.dialog needs Streamlit >= 1.37)."""
+    @st.dialog(title, width=width)
+    def _dialog():
+        body()
+    _dialog()
+
+
+def _quarterly_breakdown(reports: pd.DataFrame, drug: Optional[str] = None, reaction: Optional[str] = None) -> pd.DataFrame:
+    """Per-quarter reports, serious reports and change vs the previous quarter for the given scope."""
+    columns = ["period", "reports", "serious", "serious_pct", "change_pct"]
+    if reports is None or reports.empty or "_period" not in reports.columns:
+        return pd.DataFrame(columns=columns)
+    sub = reports
+    if drug:
+        sub = sub[sub["_drugset"].apply(lambda values: drug in values)]
+    if reaction:
+        sub = sub[sub["_reactionset"].apply(lambda values: reaction in values)]
+    sub = sub[sub["_period"].notna()].copy()
+    if sub.empty:
+        return pd.DataFrame(columns=columns)
+    period_text = sub["_period"].astype(str)
+    sub["_sort"] = period_text.str.extract(r"(\d{4})").fillna("0").astype(int)[0] * 10
+    sub["_sort"] += period_text.str.extract(r"Q([1-4])", expand=False).fillna("0").astype(int)
+    serious = sub["_serious"].fillna(False).astype(bool) if "_serious" in sub.columns else pd.Series(False, index=sub.index)
+    sub["_serious_flag"] = serious
+    grouped = sub.groupby(["_sort", "_period"], as_index=False).agg(reports=("_period", "size"), serious=("_serious_flag", "sum"))
+    grouped = grouped.sort_values("_sort").reset_index(drop=True)
+    grouped["serious"] = grouped["serious"].astype(int)
+    grouped["serious_pct"] = (grouped["serious"] / grouped["reports"].clip(lower=1) * 100).round(1)
+    grouped["change_pct"] = grouped["reports"].pct_change() * 100
+    return grouped.rename(columns={"_period": "period"})[columns]
+
+
+def render_timeline(reports, colors, labels, filters_renderer=None):
     st.title(labels("Drug Safety Timeline", "الخط الزمني لسلامة الدواء"))
     if reports is None or reports.empty:
         _render_status_card(labels("Load a valid dataset first.", "حمّل مجموعة بيانات صالحة أولاً."), "▤", labels("Dataset required", "مجموعة البيانات مطلوبة"))
+        return
+
+    # Larger chart: lift the dashboard's compact max-height for this page only.
+    st.markdown(
+        # overflow stays hidden and the height is fixed: scrollbars appearing/disappearing changed the chart width
+        # and made it resize back and forth.
+        "<style>.st-key-timeline_chart_big, .st-key-timeline_chart_big [data-testid='stPlotlyChart'], "
+        ".st-key-timeline_chart_big [data-testid='stPlotlyChart'] > div, .st-key-timeline_chart_big .js-plotly-plot, "
+        ".st-key-timeline_chart_big .plot-container, .st-key-timeline_chart_big .svg-container"
+        "{max-height:none !important; overflow:hidden !important; overflow-x:hidden !important; overflow-y:hidden !important;}"
+        ".st-key-timeline_chart_big [data-testid='stPlotlyChart']{height:520px !important;}</style>",
+        unsafe_allow_html=True,
+    )
+    all_drugs_label, all_reactions_label = labels("All drugs", "كل الأدوية"), labels("All reactions", "كل التفاعلات")
+    drug_col_slot, reaction_col_slot, filter_col_slot = st.columns([1.0, 1.0, 0.42], gap="small")
+    # Render the filter pop-over first so the drug/reaction lists reflect the active filters.
+    if callable(filters_renderer):
+        with filter_col_slot:
+            reports = filters_renderer(reports)
+    if reports is None or reports.empty:
+        _render_status_card(
+            labels("No reports match the selected filters. Open Filters and press Reset or relax one filter.", "لا توجد تقارير مطابقة لعوامل التصفية المحددة. افتح عوامل التصفية واضغط إعادة ضبط أو خفف أحدها."),
+            "◎", labels("No matching reports", "لا توجد تقارير مطابقة"), tone="warning",
+        )
         return
 
     # Apply the Power BI drugname normalization to both selector values and the
@@ -1230,23 +1288,42 @@ def render_timeline(reports, colors, labels):
     if not drugs:
         _render_status_card(labels("No valid medication names are available for the timeline.", "لا توجد أسماء أدوية صالحة لعرضها في الخط الزمني."), "◎")
         return
-    c1, c2 = st.columns(2)
-    with c1:
-        drug = st.selectbox(labels("Drug (optional)", "الدواء (اختياري)"), [labels("All drugs", "كل الأدوية")] + drugs, key="fx_timeline_drug")
-    with c2:
-        reaction = st.selectbox(labels("Reaction (optional)", "التفاعل (اختياري)"), [labels("All reactions", "كل التفاعلات")] + reactions, key="fx_timeline_reaction")
-    trend = time_series(timeline_reports, None if drug in ("All drugs", "كل الأدوية") else drug, None if reaction in ("All reactions", "كل التفاعلات") else reaction)
+    drug_options, reaction_options = [all_drugs_label] + drugs, [all_reactions_label] + reactions
+    # A previous selection may no longer exist once the filters change.
+    if st.session_state.get("fx_timeline_drug") not in drug_options:
+        st.session_state["fx_timeline_drug"] = all_drugs_label
+    if st.session_state.get("fx_timeline_reaction") not in reaction_options:
+        st.session_state["fx_timeline_reaction"] = all_reactions_label
+    with drug_col_slot:
+        drug = st.selectbox(labels("Drug (optional)", "الدواء (اختياري)"), drug_options, key="fx_timeline_drug", label_visibility="collapsed", help=labels("Drug (optional)", "الدواء (اختياري)"))
+    with reaction_col_slot:
+        reaction = st.selectbox(labels("Reaction (optional)", "التفاعل (اختياري)"), reaction_options, key="fx_timeline_reaction", label_visibility="collapsed", help=labels("Reaction (optional)", "التفاعل (اختياري)"))
+    drug_arg = None if drug in ("All drugs", "كل الأدوية") else drug
+    reaction_arg = None if reaction in ("All reactions", "كل التفاعلات") else reaction
+    trend = time_series(timeline_reports, drug_arg, reaction_arg)
+    breakdown = _quarterly_breakdown(timeline_reports, drug_arg, reaction_arg)
     if trend.empty:
         _render_status_card(labels("No report-year and quarter fields are available for this selection.", "لا تتوفر حقول السنة والربع لهذا الاختيار."), "◷")
         return
-    chart_col, data_col = st.columns([0.62, 0.38], gap="medium")
+    chart_col, data_col = st.columns([0.76, 0.24], gap="medium")
     with chart_col:
-        fig = build_quarterly_trend_figure(trend, line_width=3, show_axis_titles=True)
-        fig.update_layout(height=300, margin=dict(l=44, r=10, t=22, b=30))
-        st.plotly_chart(fig, use_container_width=True)
+        with st.container(key="timeline_chart_big"):
+            fig = build_quarterly_trend_figure(trend, line_width=3, show_axis_titles=True)
+            fig.update_layout(height=520, autosize=True, margin=dict(l=48, r=12, t=14, b=34), meta="faers_timeline_large")
+            st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
     with data_col:
-        st.subheader(labels("Quarterly report counts", "أعداد التقارير ربع السنوية"))
-        st.dataframe(trend, use_container_width=True, hide_index=True, height=330)
+        st.markdown(f"<div style='font-size:.82rem;font-weight:800;margin:0 0 1px'>{html.escape(labels('Quarterly report counts', 'أعداد التقارير ربع السنوية'))}</div>", unsafe_allow_html=True)
+        scope = " · ".join([drug_arg or all_drugs_label, reaction_arg or all_reactions_label])
+        st.caption(f"{scope} · {int(breakdown['reports'].sum()):,} " + labels("reports in scope", "تقرير ضمن النطاق"))
+        table = pd.DataFrame({
+            labels("Period", "الفترة"): breakdown["period"],
+            labels("Reports", "التقارير"): breakdown["reports"].astype(int),
+            labels("Serious %", "٪ الخطيرة"): breakdown["serious_pct"].map(lambda v: f"{v:.1f}%"),
+            labels("vs prev.", "مقارنة بالسابق"): breakdown["change_pct"].map(
+                lambda v: "—" if pd.isna(v) else ("→ 0.0%" if abs(v) < 0.05 else (f"↑ +{v:.1f}%" if v > 0 else f"↓ {v:.1f}%"))
+            ),
+        })
+        st.dataframe(table, use_container_width=True, hide_index=True, height=480)
     st.caption(labels("A report trend is a trend in submitted reports, not a trend in incidence or risk. Changes in reporting, dataset coverage and sampling can create apparent increases or decreases.", "اتجاه التقارير يعكس البلاغات المقدمة وليس اتجاه الحدوث أو الخطر. وقد تؤدي التغيرات في الإبلاغ أو تغطية البيانات أو أخذ العينات إلى زيادات أو انخفاضات ظاهرية."))
 
 
@@ -1298,20 +1375,7 @@ def render_multi_comparison(
     if len(selected) < 2:
         _render_status_card(labels("Select at least two different drugs.", "اختر دواءين مختلفين على الأقل."), "⇄"); return
 
-    if callable(visual_renderer):
-        vis_cols = st.columns(len(selected), gap="small")
-        for idx, (vcol, dname) in enumerate(zip(vis_cols, selected)):
-            with vcol:
-                visual_renderer(
-                    dname,
-                    rows,
-                    reports,
-                    drug_col,
-                    labels,
-                    translate=translate,
-                    key_prefix=f"multi_compare_{idx}",
-                    compact=True,
-                )
+    # The 3D drug visuals were removed from this tab so the analysis panels below always fit the page.
 
     reactions, outcomes, kpis = comparison_summary(reports, selected, top_n=6)
     chart_reactions = reactions.groupby("drug", sort=False).head(4).copy() if not reactions.empty else reactions
@@ -1375,14 +1439,39 @@ def render_report_generator(reports, meta, period_range, drug_options, signal_fu
         report_text = build_research_report(drug, reports, meta.get("source_label", "Unknown"), period_range, signal_df, ai_narrative)
         st.session_state["fx_generated_report"] = report_text
         st.session_state["fx_generated_report_drug"] = drug
+        st.session_state["fx_generated_report_stats"] = {
+            "n": int(len(cohort)),
+            "serious": int(cohort["_serious"].sum()) if len(cohort) and "_serious" in cohort.columns else 0,
+            "top": [(str(k), int(v)) for k, v in top_terms(cohort, "_reactions", 8).items()],
+            "ai": bool(ai_narrative),
+        }
     with right_col:
         with st.container(key="research_report_scroll"):
             if st.session_state.get("fx_report_ai_error"):
                 st.warning(labels(f"AI interpretation unavailable: {st.session_state['fx_report_ai_error']}", f"تعذر إنشاء التفسير بالذكاء الاصطناعي: {st.session_state['fx_report_ai_error']}"))
             report_text = st.session_state.get("fx_generated_report", "")
             if report_text:
-                st.markdown(report_text)
-                st.download_button("⇩  " + labels("Download Markdown report", "تنزيل التقرير بصيغة Markdown"), report_text.encode("utf-8"), file_name=f"faers_report_{str(st.session_state.get('fx_generated_report_drug', 'drug')).replace(' ', '_')}.md", mime="text/markdown")
+                report_drug = str(st.session_state.get("fx_generated_report_drug", "drug"))
+                stats = st.session_state.get("fx_generated_report_stats") or {}
+                n_reports, n_serious = int(stats.get("n", 0)), int(stats.get("serious", 0))
+                st.markdown(f"**{html.escape(report_drug)}** · " + labels("report ready", "التقرير جاهز") + (" · " + labels("includes AI interpretation", "يتضمن تفسيراً بالذكاء الاصطناعي") if stats.get("ai") else ""))
+                m1, m2, m3 = st.columns(3, gap="small")
+                m1.metric(labels("Unique reports", "التقارير الفريدة"), f"{n_reports:,}")
+                m2.metric(labels("Serious reports", "التقارير الخطيرة"), f"{n_serious:,}", f"{(n_serious / n_reports * 100 if n_reports else 0):.1f}%", delta_color="off")
+                top_items = stats.get("top") or []
+                m3.metric(labels("Top reaction", "أبرز تفاعل"), top_items[0][0] if top_items else "—", f"{top_items[0][1]:,}" if top_items else None, delta_color="off")
+                b1, b2 = st.columns(2, gap="small")
+                with b1:
+                    if st.button(labels("Open full report", "فتح التقرير كاملاً"), key="fx_report_open_popup", icon=":material/open_in_full:", type="primary", use_container_width=True):
+                        def _report_body():
+                            st.markdown(report_text)
+                            st.download_button("⇩  " + labels("Download Markdown report", "تنزيل التقرير بصيغة Markdown"), report_text.encode("utf-8"), file_name=f"faers_report_{report_drug.replace(' ', '_')}.md", mime="text/markdown", key="fx_report_download_popup")
+                        _open_popup(labels("FAERS Exploratory Safety Report", "تقرير FAERS الاستكشافي للسلامة") + f": {report_drug}", _report_body)
+                with b2:
+                    st.download_button("⇩  " + labels("Download Markdown report", "تنزيل التقرير بصيغة Markdown"), report_text.encode("utf-8"), file_name=f"faers_report_{report_drug.replace(' ', '_')}.md", mime="text/markdown", key="fx_report_download", use_container_width=True)
+                if top_items:
+                    st.caption(labels("Most frequently co-reported reactions", "أكثر التفاعلات المبلغ عنها"))
+                    st.dataframe(pd.DataFrame(top_items, columns=[labels("Reaction", "التفاعل"), labels("Reports", "التقارير")]), use_container_width=True, hide_index=True, height=250)
             else:
                 _render_status_card(labels("Choose a drug and generate a report to display the cohort summary and export.", "اختر دواءً وأنشئ تقريراً لعرض ملخص المجموعة وتصديره."), "▤")
 
@@ -1716,9 +1805,9 @@ def _molecule_viewer_html(sdf: str, drug_name: str, fallback_text: str = "3D mol
     safe_name = html.escape(str(drug_name))
     return f'''<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <script src="https://3Dmol.org/build/3Dmol-min.js"></script>
-<style>html,body{{width:100%;max-width:100%;margin:0;padding:0;background:transparent;overflow:hidden;box-sizing:border-box;font-family:Arial,sans-serif}}#faers-mol-viewer{{position:relative;width:100%;max-width:100%;height:{int(height)}px;box-sizing:border-box;border:1px solid #d7e6f0;border-radius:12px;background:linear-gradient(145deg,#fbfdff,#e8f4fb);overflow:hidden}}#faers-mol-viewer canvas{{max-width:100%!important;display:block}}#faers-mol-fallback{{height:100%;display:flex;align-items:center;justify-content:center;padding:12px;box-sizing:border-box;color:#415a6b;font-size:12px;line-height:1.4;text-align:center}}</style></head>
+<style>html,body{{margin:0;padding:0;background:transparent;overflow:hidden;font-family:Arial,sans-serif}}#faers-mol-viewer{{width:100%;height:{int(height)}px;border:1px solid #d7e6f0;border-radius:14px;background:linear-gradient(145deg,#fbfdff,#e8f4fb);overflow:hidden}}#faers-mol-fallback{{height:100%;display:flex;align-items:center;justify-content:center;padding:18px;box-sizing:border-box;color:#415a6b;font-size:13px;line-height:1.5;text-align:center}}</style></head>
 <body><div id="faers-mol-viewer"><div id="faers-mol-fallback">Loading molecular structure for {safe_name}...</div></div>
-<script>(function(){{const encoded="{payload}";const fallbackEncoded="{fallback_payload}";const host=document.getElementById("faers-mol-viewer");function fallback(){{host.innerHTML="";const n=document.createElement("div");n.id="faers-mol-fallback";n.textContent=atob(fallbackEncoded);host.appendChild(n);}}if(!window.$3Dmol){{fallback();return;}}try{{host.innerHTML="";const viewer=$3Dmol.createViewer(host,{{backgroundColor:"#f5faff"}});viewer.addModel(atob(encoded),"sdf");viewer.setStyle({{}},{{stick:{{radius:0.16}},sphere:{{scale:0.22}}}});viewer.zoomTo();viewer.render();setTimeout(()=>{{try{{viewer.resize();viewer.render();}}catch(_e){{}}}},60);window.addEventListener("resize",()=>viewer.resize());}}catch(e){{fallback();}}}})();</script></body></html>'''
+<script>(function(){{const encoded="{payload}";const fallbackEncoded="{fallback_payload}";const host=document.getElementById("faers-mol-viewer");function fallback(){{host.innerHTML="";const n=document.createElement("div");n.id="faers-mol-fallback";n.textContent=atob(fallbackEncoded);host.appendChild(n);}}if(!window.$3Dmol){{fallback();return;}}try{{host.innerHTML="";const viewer=$3Dmol.createViewer(host,{{backgroundColor:"#f5faff"}});viewer.addModel(atob(encoded),"sdf");viewer.setStyle({{}},{{stick:{{radius:0.16}},sphere:{{scale:0.22}}}});viewer.zoomTo();viewer.render();window.addEventListener("resize",()=>viewer.resize());}}catch(e){{fallback();}}}})();</script></body></html>'''
 
 
 def _protein_viewer_html(cif: str, drug_name: str, fallback_text: str = "Protein structure viewer unavailable.", height: int = 235) -> str:
@@ -1728,9 +1817,9 @@ def _protein_viewer_html(cif: str, drug_name: str, fallback_text: str = "Protein
     safe_name = html.escape(str(drug_name))
     return f'''<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <script src="https://3Dmol.org/build/3Dmol-min.js"></script>
-<style>html,body{{width:100%;max-width:100%;margin:0;padding:0;background:transparent;overflow:hidden;box-sizing:border-box;font-family:Arial,sans-serif}}#faers-protein-viewer{{position:relative;width:100%;max-width:100%;height:{int(height)}px;box-sizing:border-box;border:1px solid #d7e6f0;border-radius:12px;background:linear-gradient(145deg,#fbfdff,#e8f4fb);overflow:hidden}}#faers-protein-viewer canvas{{max-width:100%!important;display:block}}#faers-protein-fallback{{height:100%;display:flex;align-items:center;justify-content:center;padding:12px;box-sizing:border-box;color:#415a6b;font-size:12px;line-height:1.4;text-align:center}}</style></head>
+<style>html,body{{margin:0;padding:0;background:transparent;overflow:hidden;font-family:Arial,sans-serif}}#faers-protein-viewer{{width:100%;height:{int(height)}px;border:1px solid #d7e6f0;border-radius:14px;background:linear-gradient(145deg,#fbfdff,#e8f4fb);overflow:hidden}}#faers-protein-fallback{{height:100%;display:flex;align-items:center;justify-content:center;padding:18px;box-sizing:border-box;color:#415a6b;font-size:13px;line-height:1.5;text-align:center}}</style></head>
 <body><div id="faers-protein-viewer"><div id="faers-protein-fallback">Loading protein structure for {safe_name}...</div></div>
-<script>(function(){{const encoded="{payload}";const fallbackEncoded="{fallback_payload}";const host=document.getElementById("faers-protein-viewer");function fallback(){{host.innerHTML="";const n=document.createElement("div");n.id="faers-protein-fallback";n.textContent=atob(fallbackEncoded);host.appendChild(n);}}if(!window.$3Dmol){{fallback();return;}}try{{host.innerHTML="";const viewer=$3Dmol.createViewer(host,{{backgroundColor:"#f5faff"}});viewer.addModel(atob(encoded),"cif");viewer.setStyle({{}},{{cartoon:{{color:"spectrum"}}}});viewer.zoomTo();viewer.render();setTimeout(()=>{{try{{viewer.resize();viewer.render();}}catch(_e){{}}}},60);window.addEventListener("resize",()=>viewer.resize());}}catch(e){{fallback();}}}})();</script></body></html>'''
+<script>(function(){{const encoded="{payload}";const fallbackEncoded="{fallback_payload}";const host=document.getElementById("faers-protein-viewer");function fallback(){{host.innerHTML="";const n=document.createElement("div");n.id="faers-protein-fallback";n.textContent=atob(fallbackEncoded);host.appendChild(n);}}if(!window.$3Dmol){{fallback();return;}}try{{host.innerHTML="";const viewer=$3Dmol.createViewer(host,{{backgroundColor:"#f5faff"}});viewer.addModel(atob(encoded),"cif");viewer.setStyle({{}},{{cartoon:{{color:"spectrum"}}}});viewer.zoomTo();viewer.render();window.addEventListener("resize",()=>viewer.resize());}}catch(e){{fallback();}}}})();</script></body></html>'''
 
 
 def render_drug_visual(drug_name: Optional[str], rows: Optional[pd.DataFrame], reports: Optional[pd.DataFrame],
@@ -1754,38 +1843,29 @@ def render_drug_visual(drug_name: Optional[str], rows: Optional[pd.DataFrame], r
     summary = _drug_visual_report_summary(reports, str(drug_name), rows=rows, drug_col=drug_col, ingredient=ingredient)
     # "mini" cards (Drug Comparison pairwise + Wizard results) leave the page room for the analysis below.
     tiny = str(key_prefix).startswith("multi_compare_")
-    is_pairwise = str(key_prefix).startswith("comparison_")
-    mini = tiny or is_pairwise or str(key_prefix).startswith("wizard_selected_drug")
+    mini = tiny or str(key_prefix).startswith(("comparison_", "wizard_selected_drug"))
     if tiny:
-        viewer_height = 82
-    elif is_pairwise:
-        viewer_height = 132
+        viewer_height = 78
     elif mini:
-        viewer_height = 104
+        viewer_height = 92
     else:
-        viewer_height = 170 if (str(key_prefix).startswith("label_view")) else (190 if compact else 235)
+        viewer_height = 170 if (str(key_prefix).startswith(("comparison_", "multi_compare_", "label_view"))) else (190 if compact else 235)
     fingerprint = f"{key_prefix}:{drug_name}"
     token_base = re.sub(r"[^a-zA-Z0-9]+", "_", fingerprint).strip("_")[:24]
     token = f"{token_base}_{zlib.crc32(fingerprint.encode('utf-8')):08x}"
     card_key = f"drug_visual_card_{token}"
 
     st.markdown("""<style>
-    [class*="st-key-drug_visual_card_"] {border:1px solid #D6E2EC;border-radius:12px;padding:10px 12px;background:linear-gradient(135deg,rgba(255,255,255,.98),rgba(239,247,252,.96));box-shadow:0 5px 16px rgba(21,83,119,.055);margin:4px 0 8px 0;overflow:hidden!important;min-width:0!important;box-sizing:border-box!important;}
-    [class*="st-key-drug_visual_card_"] [data-testid="stHorizontalBlock"] {align-items:stretch!important;gap:.55rem!important;min-width:0!important;}
-    [class*="st-key-drug_visual_card_"] [data-testid="stColumn"],
-    [class*="st-key-drug_visual_card_"] [data-testid="stVerticalBlock"],
-    [class*="st-key-drug_visual_card_"] [data-testid="stElementContainer"],
-    [class*="st-key-drug_visual_card_"] [data-testid="stCustomComponentV1"] {min-width:0!important;max-width:100%!important;overflow:hidden!important;box-sizing:border-box!important;}
-    [class*="st-key-drug_visual_card_"] iframe {width:100%!important;max-width:100%!important;min-width:0!important;display:block!important;border:0!important;overflow:hidden!important;box-sizing:border-box!important;}
+    [class*="st-key-drug_visual_card_"] {border:1px solid #D6E2EC;border-radius:12px;padding:12px 14px;background:linear-gradient(135deg,rgba(255,255,255,.98),rgba(239,247,252,.96));box-shadow:0 5px 16px rgba(21,83,119,.055);margin:8px 0 14px 0;}
     [class*="st-key-drug_visual_card_"] [data-testid="stMetric"] {background:rgba(255,255,255,.82);border:1px solid rgba(130,170,194,.25);padding:8px 10px;border-radius:10px;}
     [class*="st-key-drug_visual_card_"] [data-testid="stMetricValue"] {font-size:1.3rem;white-space:normal;overflow-wrap:anywhere;}
-    .dv-info {display:flex;flex-direction:column;gap:3px;min-width:0;max-width:100%;overflow:hidden;font-size:.72rem;line-height:1.3;}
-    .dv-title {font-size:.70rem;font-weight:800;letter-spacing:.04em;text-transform:uppercase;opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+    .dv-info {display:flex;flex-direction:column;gap:3px;min-width:0;font-size:.72rem;line-height:1.3;}
+    .dv-title {font-size:.70rem;font-weight:800;letter-spacing:.04em;text-transform:uppercase;opacity:.75;white-space:nowrap;}
     .dv-name {font-size:.82rem;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-    .dv-line {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;max-width:100%;}
+    .dv-line {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;}
     .dv-line.dim, .dv-meta {opacity:.72;}
     .dv-info .faers-ingredient-pill {max-width:100%;box-sizing:border-box;align-self:flex-start;font-size:.66rem;padding:2px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;}
-    .dv-meta {font-size:.64rem;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px;max-width:100%;}
+    .dv-meta {font-size:.64rem;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px;}
     </style>""", unsafe_allow_html=True)
 
     with st.container(key=card_key):
@@ -1909,10 +1989,8 @@ def render_drug_visual(drug_name: Optional[str], rows: Optional[pd.DataFrame], r
                     message = text("drug_visual_lookup_miss", "No suitable public molecular structure was found. Showing a last-resort visual.", "لم يتم العثور على بنية جزيئية عامة مناسبة. سيتم عرض شكل بديل أخير.")
                 _render_status_card(message, "⚗", labels("Structure fallback", "عرض بديل للبنية"))
                 _capsule = _capsule_figure(class_label or resolved_ingredient or drug_name)
-                if tiny:
-                    _capsule.update_layout(height=78)
-                elif mini:
-                    _capsule.update_layout(height=115)
+                if mini:
+                    _capsule.update_layout(height=100)
                 st.plotly_chart(_capsule, use_container_width=True, config={"displayModeBar": False}, key=f"drug_capsule_fallback_{token}")
                 st.caption(text("drug_visual_capsule_note", "Last-resort illustrative dosage-form concept; not the actual marketed formulation.", "تصور توضيحي احتياطي للشكل الدوائي؛ وليس المستحضر التجاري الفعلي."))
 
@@ -2009,104 +2087,133 @@ def render_label_explorer(drug_options, label_fetcher, get_api_key, labels, sign
     if not drug_options:
         _render_status_card(labels("No drug values are available.", "لا توجد أسماء أدوية متاحة."), "⚗")
         return
-    left_col, right_col = st.columns([0.42, 0.58], gap="medium")
-    with left_col:
-        drug = st.selectbox(labels("Drug / product name", "اسم الدواء / المنتج"), drug_options, key="fx_label_drug")
-        render_drug_visual(drug, rows, reports, drug_col, labels, translate=translate, key_prefix="label_view", compact=True)
-        retrieve = st.button(labels("Retrieve FDA label", "استرجاع نشرة FDA"), type="primary", key="fx_label_retrieve", use_container_width=True)
-        if retrieve:
-            st.session_state.fx_label_results = []
-            st.session_state.fx_label_ai_text = ""
-            st.session_state.fx_label_ai_error = None
-            label_status = st.empty()
-            _render_status_card(
-                labels("Retrieving public FDA label sections…", "جارٍ استرجاع أقسام نشرة FDA العامة…"),
-                icon="◌", title=labels("Looking up FDA label evidence", "جارٍ البحث عن أدلة نشرة FDA"),
-                tone="info", loading=True, container=label_status,
+
+    select_col, retrieve_col, visual_col = st.columns([0.50, 0.25, 0.25], gap="small")
+    with select_col:
+        drug = st.selectbox(labels("Drug / product name", "اسم الدواء / المنتج"), drug_options, key="fx_label_drug", label_visibility="collapsed", help=labels("Drug / product name", "اسم الدواء / المنتج"))
+    with retrieve_col:
+        retrieve = st.button(labels("Retrieve FDA label", "استرجاع نشرة FDA"), type="primary", key="fx_label_retrieve", icon=":material/cloud_download:", use_container_width=True)
+    with visual_col:
+        if st.button(labels("3D Drug Visual", "تصور ثلاثي الأبعاد للدواء"), key="fx_label_visual_open", icon=":material/view_in_ar:", use_container_width=True):
+            _open_popup(
+                labels("3D Drug Visual", "تصور ثلاثي الأبعاد للدواء") + f": {drug}",
+                lambda: render_drug_visual(drug, rows, reports, drug_col, labels, translate=translate, key_prefix="label_dialog"),
             )
-            try:
-                result = label_fetcher(drug, get_api_key())
-                st.session_state.fx_label_results = result
-                st.session_state.fx_label_name = drug
-                st.session_state.fx_label_error = None
-            except Exception as exc:
-                st.session_state.fx_label_error = f"{type(exc).__name__}: {exc}"
-            finally:
-                label_status.empty()
-    with right_col:
-        with st.container(key="label_evidence_panel"):
-            if st.session_state.get("fx_label_error"):
-                _render_status_card(
-                    labels("The FDA label lookup could not be completed. Check connectivity or try again.", "تعذر إكمال البحث عن نشرة FDA. تحقق من الاتصال أو حاول مرة أخرى."),
-                    icon="!", title=labels("FDA lookup unavailable", "البحث عن نشرة FDA غير متاح"), tone="risk",
-                )
-            results = st.session_state.get("fx_label_results", [])
-            if results:
-                sections = ["boxed_warning", "indications_and_usage", "dosage_and_administration", "contraindications", "warnings_and_cautions", "warnings", "precautions", "adverse_reactions", "drug_interactions", "use_in_specific_populations"]
-                records = []
-                for section in sections:
-                    snippets = []
-                    for result in results:
-                        value = result.get(section) or []
-                        snippets.extend(value if isinstance(value, list) else [value])
-                    if snippets:
-                        records.append({"Section": section.replace("_", " ").title(), "Retrieved text excerpts": "\n\n".join(map(str, snippets))[:12000]})
-                st.success(labels(f"Retrieved {len(results)} label record(s) for {st.session_state.get('fx_label_name', drug)}.", f"تم استرجاع {len(results)} سجل/سجلات نشرة للدواء {st.session_state.get('fx_label_name', drug)}."))
-                section_text = {record["Section"].casefold(): record["Retrieved text excerpts"].casefold() for record in records}
-                for record in records:
-                    with st.expander(record["Section"], expanded=False):
-                        st.write(record["Retrieved text excerpts"])
-                if signal_function is not None:
-                    local_signals = signal_function(st.session_state.get("fx_label_name", drug))
-                    if local_signals is not None and not local_signals.empty:
-                        cross_rows = []
-                        for _, signal in local_signals.iterrows():
-                            term = str(signal.get("reaction", ""))
-                            matched = [name for name, text in section_text.items() if term.casefold() in text]
-                            cross_rows.append({
-                                "Reaction": term, "FAERS reports": int(signal.get("reports", 0)),
-                                "PRR": signal.get("prr"), "ROR": signal.get("ror"),
-                                "Potential label text sections": ", ".join(matched) if matched else "No exact phrase match — manual review",
-                            })
-                        st.subheader(labels("Local FAERS signal cross-reference", "مقارنة الإشارات المحلية مع النشرة"))
-                        st.dataframe(pd.DataFrame(cross_rows), use_container_width=True, hide_index=True, height=190)
-                        st.caption(labels("This is literal phrase matching, not semantic clinical equivalence. Synonyms, MedDRA preferred terms, spelling, product, label revision and context require manual review.", "هذه مطابقة حرفية للعبارات وليست تكافؤاً سريرياً دلالياً. تتطلب المرادفات ومصطلحات MedDRA والتهجئة والمنتج وإصدار النشرة والسياق مراجعة يدوية."))
-                if ai_function is not None and records:
-                    if st.button(labels("Generate label-grounded AI summary", "إنشاء ملخص للنشرة بالذكاء الاصطناعي"), key="fx_label_ai_summary"):
-                        context = "\n\n".join(f"[{record['Section']}]\n{record['Retrieved text excerpts'][:5000]}" for record in records)
-                        prompt = (
-                            "Summarize only the following retrieved public FDA label excerpts. Cite the section headings in prose. "
-                            "Do not infer beyond the supplied wording, do not make treatment recommendations, and do not claim the text "
-                            "matches a particular FAERS report's product or version. Distinguish label text from reporting signals.\n\n"
-                            f"Selected search term: {st.session_state.get('fx_label_name', drug)}\n{context}"
-                        )
-                        ai_loading = st.empty()
-                        _render_status_card(
-                            labels("Preparing a label-grounded summary from the retrieved excerpts…", "جارٍ إعداد ملخص مستند إلى النشرة من المقتطفات المسترجعة…"),
-                            icon="✦", title=labels("Generating the FDA label summary", "جارٍ إنشاء ملخص نشرة FDA"),
-                            tone="info", loading=True, container=ai_loading,
-                        )
-                        try:
-                            answer, error = ai_function(prompt)
-                        finally:
-                            ai_loading.empty()
-                        if answer:
-                            st.session_state.fx_label_ai_text = answer
-                            st.session_state.fx_label_ai_error = None
-                        else:
-                            st.session_state.fx_label_ai_error = str(error or "AI response unavailable")
-                    if st.session_state.get("fx_label_ai_error"):
-                        st.warning(st.session_state.fx_label_ai_error)
-                    if st.session_state.get("fx_label_ai_text"):
-                        st.markdown("**AI summary**")
-                        st.markdown(st.session_state.fx_label_ai_text)
-                export = pd.DataFrame(records).to_csv(index=False).encode("utf-8-sig")
-                st.download_button("⇩  " + labels("Download retrieved label excerpts (CSV)", "تنزيل مقتطفات النشرة (CSV)"), export, file_name="fda_label_evidence.csv", mime="text/csv")
-                st.warning(labels("The retrieved label may not correspond to the exact branded product, formulation, revision, or indication represented in a report. No text match does not prove that an event is unlabeled. This feature is not clinical advice.", "قد لا تتطابق النشرة المسترجعة مع المنتج التجاري أو الشكل الصيدلاني أو الإصدار أو الاستطباب المحدد في التقرير. عدم العثور على تطابق لا يثبت أن الحدث غير مدرج في النشرة. هذه الميزة ليست نصيحة طبية."))
-            elif st.session_state.get("fx_label_name") == drug and st.session_state.get("fx_label_results") == []:
-                _render_status_card(labels("No public FDA label records matched this search term. Try the active ingredient or a shorter product name.", "لم يتم العثور على سجلات نشرات FDA عامة تطابق عبارة البحث. جرّب المادة الفعالة أو اسماً أقصر للمنتج."), "◎", labels("No matching label records", "لا توجد سجلات نشرات مطابقة"))
-            else:
-                _render_status_card(labels("Choose a drug and retrieve a public FDA label to begin.", "اختر دواءً واسترجع نشرته العامة من FDA للبدء."), "⚗", labels("Select a drug to begin", "اختر دواءً للبدء"))
+
+    if retrieve:
+        st.session_state.fx_label_results = []
+        st.session_state.fx_label_ai_text = ""
+        st.session_state.fx_label_ai_error = None
+        label_status = st.empty()
+        _render_status_card(
+            labels("Retrieving public FDA label sections…", "جارٍ استرجاع أقسام نشرة FDA العامة…"),
+            icon="◌", title=labels("Looking up FDA label evidence", "جارٍ البحث عن أدلة نشرة FDA"),
+            tone="info", loading=True, container=label_status,
+        )
+        try:
+            result = label_fetcher(drug, get_api_key())
+            st.session_state.fx_label_results = result
+            st.session_state.fx_label_name = drug
+            st.session_state.fx_label_error = None
+        except Exception as exc:
+            st.session_state.fx_label_error = f"{type(exc).__name__}: {exc}"
+        finally:
+            label_status.empty()
+
+    if st.session_state.get("fx_label_error"):
+        _render_status_card(
+            labels("The FDA label lookup could not be completed. Check connectivity or try again.", "تعذر إكمال البحث عن نشرة FDA. تحقق من الاتصال أو حاول مرة أخرى."),
+            icon="!", title=labels("FDA lookup unavailable", "البحث عن نشرة FDA غير متاح"), tone="risk",
+        )
+    results = st.session_state.get("fx_label_results", [])
+    label_name = st.session_state.get("fx_label_name", drug)
+    if not results:
+        if st.session_state.get("fx_label_name") == drug and st.session_state.get("fx_label_results") == []:
+            _render_status_card(labels("No public FDA label records matched this search term. Try the active ingredient or a shorter product name.", "لم يتم العثور على سجلات نشرات FDA عامة تطابق عبارة البحث. جرّب المادة الفعالة أو اسماً أقصر للمنتج."), "◎", labels("No matching label records", "لا توجد سجلات نشرات مطابقة"))
+        else:
+            _render_status_card(labels("Choose a drug and retrieve its public FDA label. Each label section then opens in its own full-size window.", "اختر دواءً واسترجع نشرته العامة من FDA. يُفتح كل قسم من النشرة في نافذة بحجم كامل."), "⚗", labels("Select a drug to begin", "اختر دواءً للبدء"))
+        return
+
+    sections = ["boxed_warning", "indications_and_usage", "dosage_and_administration", "contraindications", "warnings_and_cautions", "warnings", "precautions", "adverse_reactions", "drug_interactions", "use_in_specific_populations"]
+    records = []
+    for section in sections:
+        snippets = []
+        for result in results:
+            value = result.get(section) or []
+            snippets.extend(value if isinstance(value, list) else [value])
+        if snippets:
+            records.append({"Section": section.replace("_", " ").title(), "Retrieved text excerpts": "\n\n".join(map(str, snippets))[:12000]})
+    section_text = {record["Section"].casefold(): record["Retrieved text excerpts"].casefold() for record in records}
+    st.success(labels(f"Retrieved {len(results)} label record(s) for {label_name}. Select a section to read it in full.", f"تم استرجاع {len(results)} سجل/سجلات نشرة للدواء {label_name}. اختر قسماً لقراءته كاملاً."))
+
+    # Label sections: one button per section, each opens a full-size pop-up window.
+    st.markdown(f"**{labels('Label sections', 'أقسام النشرة')}**")
+    section_cols = st.columns(4, gap="small")
+    for index, record in enumerate(records):
+        with section_cols[index % 4]:
+            if st.button(record["Section"], key=f"fx_label_section_{index}", icon=":material/description:", use_container_width=True):
+                def _section_body(text=record["Retrieved text excerpts"]):
+                    with st.container(height=540):
+                        st.write(text)
+                _open_popup(f"{record['Section']} · {label_name}", _section_body)
+
+    st.markdown(f"**{labels('Analysis', 'التحليل')}**")
+    action_cols = st.columns(3, gap="small")
+    with action_cols[0]:
+        if signal_function is not None and st.button(labels("Local FAERS signal cross-reference", "مقارنة الإشارات المحلية مع النشرة"), key="fx_label_signal_open", icon=":material/compare_arrows:", use_container_width=True):
+            def _signal_body():
+                local_signals = signal_function(label_name)
+                if local_signals is None or local_signals.empty:
+                    st.caption(labels("No local signals are available for this drug.", "لا تتوفر إشارات محلية لهذا الدواء."))
+                    return
+                cross_rows = []
+                for _, signal in local_signals.iterrows():
+                    term = str(signal.get("reaction", ""))
+                    matched = [name for name, text in section_text.items() if term.casefold() in text]
+                    cross_rows.append({
+                        "Reaction": term, "FAERS reports": int(signal.get("reports", 0)),
+                        "PRR": signal.get("prr"), "ROR": signal.get("ror"),
+                        "Potential label text sections": ", ".join(matched) if matched else "No exact phrase match — manual review",
+                    })
+                st.dataframe(pd.DataFrame(cross_rows), use_container_width=True, hide_index=True, height=420)
+                st.caption(labels("This is literal phrase matching, not semantic clinical equivalence. Synonyms, MedDRA preferred terms, spelling, product, label revision and context require manual review.", "هذه مطابقة حرفية للعبارات وليست تكافؤاً سريرياً دلالياً. تتطلب المرادفات ومصطلحات MedDRA والتهجئة والمنتج وإصدار النشرة والسياق مراجعة يدوية."))
+            _open_popup(labels("Local FAERS signal cross-reference", "مقارنة الإشارات المحلية مع النشرة") + f": {label_name}", _signal_body)
+    with action_cols[1]:
+        if ai_function is not None and records and st.button(labels("Label-grounded AI summary", "ملخص للنشرة بالذكاء الاصطناعي"), key="fx_label_ai_open", icon=":material/auto_awesome:", use_container_width=True):
+            def _ai_body():
+                if st.button(labels("Generate summary", "إنشاء الملخص"), key="fx_label_ai_summary", type="primary"):
+                    context = "\n\n".join(f"[{record['Section']}]\n{record['Retrieved text excerpts'][:5000]}" for record in records)
+                    prompt = (
+                        "Summarize only the following retrieved public FDA label excerpts. Cite the section headings in prose. "
+                        "Do not infer beyond the supplied wording, do not make treatment recommendations, and do not claim the text "
+                        "matches a particular FAERS report's product or version. Distinguish label text from reporting signals.\n\n"
+                        f"Selected search term: {label_name}\n{context}"
+                    )
+                    ai_loading = st.empty()
+                    _render_status_card(
+                        labels("Preparing a label-grounded summary from the retrieved excerpts…", "جارٍ إعداد ملخص مستند إلى النشرة من المقتطفات المسترجعة…"),
+                        icon="✦", title=labels("Generating the FDA label summary", "جارٍ إنشاء ملخص نشرة FDA"),
+                        tone="info", loading=True, container=ai_loading,
+                    )
+                    try:
+                        answer, error = ai_function(prompt)
+                    finally:
+                        ai_loading.empty()
+                    if answer:
+                        st.session_state.fx_label_ai_text = answer
+                        st.session_state.fx_label_ai_error = None
+                    else:
+                        st.session_state.fx_label_ai_error = str(error or "AI response unavailable")
+                if st.session_state.get("fx_label_ai_error"):
+                    st.warning(st.session_state.fx_label_ai_error)
+                if st.session_state.get("fx_label_ai_text"):
+                    st.markdown(st.session_state.fx_label_ai_text)
+                else:
+                    st.caption(labels("Press Generate summary to summarize only the retrieved label text.", "اضغط إنشاء الملخص لتلخيص نص النشرة المسترجع فقط."))
+            _open_popup(labels("Label-grounded AI summary", "ملخص للنشرة بالذكاء الاصطناعي") + f": {label_name}", _ai_body)
+    with action_cols[2]:
+        st.download_button("⇩  " + labels("Download label excerpts (CSV)", "تنزيل مقتطفات النشرة (CSV)"), pd.DataFrame(records).to_csv(index=False).encode("utf-8-sig"), file_name="fda_label_evidence.csv", mime="text/csv", key="fx_label_csv", use_container_width=True)
+    st.caption(labels("The retrieved label may not correspond to the exact branded product, formulation, revision, or indication represented in a report. No text match does not prove that an event is unlabeled. This feature is not clinical advice.", "قد لا تتطابق النشرة المسترجعة مع المنتج التجاري أو الشكل الصيدلاني أو الإصدار أو الاستطباب المحدد في التقرير. عدم العثور على تطابق لا يثبت أن الحدث غير مدرج في النشرة. هذه الميزة ليست نصيحة طبية."))
 
 
 def inject_responsive_css(st_module):
