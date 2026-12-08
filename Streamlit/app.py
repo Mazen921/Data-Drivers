@@ -2893,6 +2893,35 @@ def dashboard_filter_reports(reports: pd.DataFrame, sex, age, severity, role, ye
     return out
 
 
+def render_filter_popover(prefix: str, reports: pd.DataFrame) -> pd.DataFrame:
+    """Gender / Age group / Outcome severity / Drug suspect role / Year filters in a pop-over; returns the filtered reports."""
+    keys = {name: f"{prefix}_f_{name}" for name in ("sex", "age", "sev", "role", "year")}
+
+    def _reset() -> None:
+        for _key in keys.values():
+            st.session_state[_key] = DASH_ALL
+
+    def _all_label(value, mapper=lambda v: str(v)):
+        return L("All", "الكل") if value == DASH_ALL else mapper(value)
+
+    active_n = sum(1 for _key in keys.values() if st.session_state.get(_key, DASH_ALL) != DASH_ALL)
+    with st.popover(L("Filters", "عوامل التصفية") + (f" · {active_n}" if active_n else ""), use_container_width=True):
+        age_opts = [DASH_ALL] + [a for a in df_faers["age_grp_cleaned"].value_counts().index.tolist() if a != "All"] if "age_grp_cleaned" in COLS else [DASH_ALL]
+        sev_pool = df_faers["outcome_severity"].dropna().astype(str).unique().tolist() if "outcome_severity" in COLS else []
+        sev_opts = [DASH_ALL] + [s for s in ("severe", "fatal", "other", "unknown") if s in sev_pool] + [s for s in sorted(sev_pool) if s not in ("severe", "fatal", "other", "unknown")]
+        role_pool = df_faers["suspect"].dropna().astype(str).str.lower().unique().tolist() if "suspect" in COLS else []
+        role_opts = [DASH_ALL] + [r for r in ("primary", "secondary", "concomitant", "interacting") if r in role_pool]
+        year_opts = [DASH_ALL] + (sorted(pd.to_numeric(df_faers["year"], errors="coerce").dropna().astype(int).unique().tolist()) if "year" in COLS else [])
+        st.selectbox(L("Gender", "الجنس"), [DASH_ALL, "M", "F"], key=keys["sex"],
+                     format_func=lambda v: _all_label(v, lambda x: tr("Male" if x == "M" else "Female")))
+        st.selectbox(L("Age group", "الفئة العمرية"), age_opts, key=keys["age"], format_func=lambda v: _all_label(v, tr))
+        st.selectbox(L("Outcome severity", "شدة النتيجة"), sev_opts, key=keys["sev"], format_func=lambda v: _all_label(v, tr))
+        st.selectbox(L("Drug suspect role", "دور الدواء"), role_opts, key=keys["role"], format_func=lambda v: _all_label(v, tr))
+        st.selectbox(L("Year", "السنة"), year_opts, key=keys["year"], format_func=lambda v: _all_label(v, str))
+        st.button(L("Reset", "إعادة ضبط"), key=f"{prefix}_f_reset", on_click=_reset, use_container_width=True)
+    return dashboard_filter_reports(reports, *(st.session_state.get(keys[n], DASH_ALL) for n in ("sex", "age", "sev", "role", "year")))
+
+
 def _dashboard_metrics(sub: pd.DataFrame) -> dict:
     if sub is None or sub.empty:
         return {"reports": 0, "drugs": 0, "reactions": 0, "fatal": 0, "fatal_pct": 0.0}
@@ -2964,11 +2993,11 @@ def inject_compact_ui_css() -> None:
     st.markdown(
         f"""<style>
         .ms-row {{ display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; margin:4px 0 6px; }}
-        .ms-cell {{ box-sizing:border-box; min-width:0; padding:5px 9px; background:{COLORS['card']}; border:1px solid {COLORS['border']};
+        .ms-cell {{ box-sizing:border-box; min-width:0; padding:6px 10px; background:{COLORS['card']}; border:1px solid {COLORS['border']};
             border-radius:10px; line-height:1.15; }}
-        .ms-label {{ font-size:.60rem; font-weight:700; letter-spacing:.04em; text-transform:uppercase; color:{COLORS['text_secondary']};
+        .ms-label {{ font-size:.64rem; font-weight:700; letter-spacing:.04em; text-transform:uppercase; color:{COLORS['text_secondary']};
             white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }}
-        .ms-value {{ font-size:1.02rem; font-weight:800; color:{COLORS['text']}; font-variant-numeric:tabular-nums; white-space:nowrap; }}
+        .ms-value {{ font-size:1.18rem; font-weight:800; color:{COLORS['text']}; font-variant-numeric:tabular-nums; white-space:nowrap; }}
         </style>""",
         unsafe_allow_html=True,
     )
@@ -5295,25 +5324,9 @@ def install_executive_density_css() -> None:
     [class*="st-key-compare_drug_kpis"] .kpi-delta { font-size:.55rem !important; white-space:nowrap !important; }
     .st-key-network_links_scroll, .st-key-label_evidence_panel, .st-key-research_report_scroll, .st-key-explorer_results,
     .st-key-poly_audit_analysis_scroll, .st-key-poly_audit_export_scroll,
-    .st-key-wizard_viewport_scroll, .st-key-signal_advanced_scroll {
+    .st-key-wizard_viewport_scroll, .st-key-compare_pairwise_scroll, .st-key-compare_multi_scroll, .st-key-signal_advanced_scroll {
       max-height:calc(100vh - 135px) !important; overflow-y:auto !important; overflow-x:hidden !important; scrollbar-width:thin !important;
     }
-    .st-key-compare_pairwise_scroll, .st-key-compare_multi_scroll {
-      max-height:calc(100vh - 115px) !important; overflow-y:auto !important; overflow-x:hidden !important; scrollbar-width:thin !important;
-    }
-    [class*="st-key-drug_visual_card_"] { overflow:hidden !important; min-width:0 !important; box-sizing:border-box !important; }
-    [class*="st-key-drug_visual_card_"] [data-testid="stHorizontalBlock"] { align-items:stretch !important; gap:.55rem !important; min-width:0 !important; }
-    [class*="st-key-drug_visual_card_"] [data-testid="stColumn"],
-    [class*="st-key-drug_visual_card_"] [data-testid="stVerticalBlock"],
-    [class*="st-key-drug_visual_card_"] [data-testid="stElementContainer"],
-    [class*="st-key-drug_visual_card_"] [data-testid="stCustomComponentV1"],
-    [class*="st-key-drug_visual_card_"] iframe {
-      width:100% !important; max-width:100% !important; min-width:0 !important; overflow:hidden !important; box-sizing:border-box !important;
-    }
-    .st-key-compare_multi_scroll [class*="st-key-drug_visual_card_"] { padding:7px 9px !important; margin:2px 0 4px 0 !important; }
-    .st-key-compare_multi_scroll [class*="st-key-drug_visual_card_"] iframe { height:86px !important; min-height:86px !important; max-height:86px !important; }
-    .st-key-compare_pairwise_scroll [class*="st-key-drug_visual_card_"] { padding:8px 11px !important; margin:3px 0 5px 0 !important; }
-    .st-key-compare_pairwise_scroll [class*="st-key-drug_visual_card_"] iframe { height:136px !important; min-height:136px !important; max-height:136px !important; }
     .st-key-network_links_scroll { max-height:395px !important; }
     .st-key-network_links_scroll [data-testid="stDataFrame"], .st-key-network_links_scroll [data-testid="stTable"] { max-height:395px !important; }
     .st-key-label_evidence_panel { padding:.15rem .35rem !important; border:1px solid var(--secondary-background-color) !important; border-radius:10px !important; }
@@ -5374,6 +5387,8 @@ def install_executive_density_css() -> None:
 
     original_plotly = st.plotly_chart
     def _compact_plotly_chart(figure, *args, **kwargs):
+        if getattr(getattr(figure, "layout", None), "meta", None) == "faers_timeline_large":
+            return original_plotly(figure, *args, **kwargs)
         try:
             requested = figure.layout.height
             compact_height = 180 if requested is None else max(125, min(int(requested), 400))
@@ -5414,7 +5429,7 @@ def install_plotly_theme() -> None:
         pass
 
     def _themed_plotly_chart(figure, *args, **kwargs):
-        if getattr(getattr(figure, "layout", None), "meta", None) == "faers_quarterly_trend":
+        if getattr(getattr(figure, "layout", None), "meta", None) in ("faers_quarterly_trend", "faers_timeline_large"):
             return original_plotly_chart(figure, *args, **kwargs)
         try:
             figure.update_layout(
@@ -5658,7 +5673,7 @@ else:
 
 
     if active_section == "timeline":
-        render_timeline(ANALYTIC_REPORTS, COLORS, L)
+        render_timeline(ANALYTIC_REPORTS, COLORS, L, filters_renderer=lambda source: render_filter_popover("tl", source))
 
 
     if active_section == "reports":
@@ -6502,6 +6517,10 @@ else:
                                 f'<div class="chart-title" style="margin:0 0 2px 0;"><span>{html.escape(name)}</span>'
                                 f'<span class="kpi-delta">{badge}</span></div>'
                             )
+                            render_drug_visual(
+                                name, df_faers, ANALYTIC_REPORTS, DRUG_COL, L,
+                                translate=T, key_prefix=f"comparison_{badge.lower().replace(' ', '_')}", compact=True,
+                            )
                             ma = median_age(sub)
                             render_mini_stats([
                                 (T("total"), f"{len(sub):,}"),
@@ -6509,22 +6528,12 @@ else:
                                 (T("pct_hosp"), f"{pct_outcome(sub, 'HO'):.1f}%"),
                                 (T("med_age"), f"{ma:.0f} yrs" if ma is not None else "N/A"),
                             ])
-                            render_drug_visual(
-                                name,
-                                df_faers,
-                                ANALYTIC_REPORTS,
-                                DRUG_COL,
-                                L,
-                                translate=T,
-                                key_prefix=f"comparison_{badge.lower().replace(' ', '_')}",
-                                compact=True,
-                            )
 
                     def _short(label, limit=22):
                         label = str(label)
                         return label if len(label) <= limit else label[: limit - 1] + "…"
 
-                    union = list(dict.fromkeys([r for r, _ in cnt_a.most_common(6)] + [r for r, _ in cnt_b.most_common(6)]))[:10]
+                    union = list(dict.fromkeys([r for r, _ in cnt_a.most_common(5)] + [r for r, _ in cnt_b.most_common(5)]))[:10]
                     rows = []
                     for r in union:
                         rows.append({T("reaction"): _short(r), "Drug": drug_a, T("pct_reports"): cnt_a.get(r, 0) / max(len(df_a), 1) * 100})
@@ -6539,22 +6548,26 @@ else:
                     for col, name, cnt in ((t_a, drug_a, cnt_a), (t_b, drug_b, cnt_b)):
                         with col:
                             render_html(f'<div class="chart-title" style="margin:0 0 2px 0;"><span>{html.escape(_short(name, 26))} · {html.escape(T("side_effect"))}</span></div>')
-                            render_themed_table(pd.DataFrame(cnt.most_common(7), columns=[T("side_effect"), T("count")]), height=255)
+                            render_themed_table(pd.DataFrame(cnt.most_common(6), columns=[T("side_effect"), T("count")]), height=235)
                     with t_c:
-                        render_html(f'<div class="chart-title" style="margin:0 0 2px 0;"><span>{html.escape(T("cmp_chart"))}</span></div>')
+                        render_html(f'<div class="chart-title" style="margin:0 0 2px 0;"><span>{html.escape(L("Reaction share of reports (%)", "نسبة التفاعل من التقارير (%)"))}</span></div>')
                         fig_r = px.bar(
                             pd.DataFrame(rows), x=T("pct_reports"), y=T("reaction"), color="Drug", barmode="group", orientation="h",
                             color_discrete_sequence=[COLORS["primary"], COLORS["secondary"]],
                         )
-                        fig_r.update_layout(height=255, margin=dict(l=8, r=6, t=6, b=24), legend=dict(orientation="h", y=-0.24, x=0, title_text=""))
+                        fig_r.update_layout(height=235, margin=dict(l=8, r=6, t=30, b=22), legend=dict(orientation="h", y=1.14, x=0, title_text=""))
+                        fig_r.update_xaxes(title_text=None)
+                        fig_r.update_yaxes(title_text=None)
                         st.plotly_chart(fig_r, use_container_width=True, config={"displayModeBar": False})
                     with t_d:
-                        render_html(f'<div class="chart-title" style="margin:0 0 2px 0;"><span>{html.escape(T("cmp_out"))}</span></div>')
+                        render_html(f'<div class="chart-title" style="margin:0 0 2px 0;"><span>{html.escape(L("Outcome share of reports (%)", "نسبة النتيجة من التقارير (%)"))}</span></div>')
                         fig_o = px.bar(
                             pd.DataFrame(orows), x="Outcome", y=T("pct_reports"), color="Drug", barmode="group",
                             color_discrete_sequence=[COLORS["primary"], COLORS["secondary"]],
                         )
-                        fig_o.update_layout(height=255, margin=dict(l=8, r=6, t=6, b=24), showlegend=False)
+                        fig_o.update_layout(height=235, margin=dict(l=8, r=6, t=8, b=40), showlegend=False)
+                        fig_o.update_xaxes(title_text=None, tickangle=-35)
+                        fig_o.update_yaxes(title_text=None)
                         st.plotly_chart(fig_o, use_container_width=True, config={"displayModeBar": False})
 
                 # The two detail views open as pop-up windows so the page itself stays uncrowded.
