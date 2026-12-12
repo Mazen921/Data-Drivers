@@ -384,7 +384,7 @@ For additional context, refer to the [FDA FAERS Public Dashboard – About](http
 
 ## 14. Instructor
 
-**Instructor:** *To be added before final submission.*
+**Instructor:** Dr. Amal Mahmoud
 
 ---
 
