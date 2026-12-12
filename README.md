@@ -90,7 +90,7 @@ The Tableau workbook also uses an `unpivoted_faers_data` table for side effects,
 
 ## 4. Project KPIs
 
-The following figures summarize the project presentation and the default dashboard views. A metric can vary slightly between tools when its field, analytical grain, filter context or denominator differs; see the notes below the table.
+The following figures summarize the project presentation and the default dashboard views. A metric can vary slightly between tools when its field, analytical grain, filter context or denominator differs;
 
 | KPI | Project value | Description |
 |---|---:|---|
@@ -107,7 +107,7 @@ The following figures summarize the project presentation and the default dashboa
 | Median FDA time | **158.5 days** | Median time shown for the FDA initial/follow-up reporting analysis. |
 | Median manufacturer delay | **251 days** | Median event-to-manufacturer-report delay across the 15 largest senders in the presentation. |
 
-**Metric comparability:** Tableau's default filters produce **36,680 reports** after excluding records with unknown age group and unknown outcome severity. Its KPI displays the median FDA time as approximately **159 days** (158.5 in the project presentation). Drug totals also vary by tool and field—for example, `drugname` and `active_ingredient` are not interchangeable. Use the relevant tool's measure definition when comparing figures.
+
 
 ## 5. Solution Architecture
 
@@ -377,7 +377,7 @@ Important limitations when interpreting this project:
 - **Duplicates and follow-ups:** reports may contain updates or follow-up submissions. Report-level and case-level analyses require appropriate identifiers and deduplication rules.
 - **Association is not causation:** a high report count or fatal-outcome percentage does not prove that a medication caused the outcome.
 - **Small denominators matter:** an extreme percentage based on a small number of reports should be interpreted cautiously.
-- **Metrics differ by model and filter context:** totals can vary across Python, Tableau and Power BI when the grain, included records, source fields, filters or calculation definitions differ.
+- **Metrics differ by model and filter context:** when  source fields, filters or calculation definitions differ.
 - **Partial-year coverage:** 2026 data ends at Q3 in this project.
 
 For additional context, refer to the [FDA FAERS Public Dashboard – About](https://fis.fda.gov/extensions/fpdwidgets/2e01da82-13fe-40e0-8c38-4da505737e36.html).
