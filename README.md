@@ -375,7 +375,7 @@ Important limitations when interpreting this project:
 - **Duplicates and follow-ups:** reports may contain updates or follow-up submissions. Report-level and case-level analyses require appropriate identifiers and deduplication rules.
 - **Association is not causation:** a high report count or fatal-outcome percentage does not prove that a medication caused the outcome.
 - **Small denominators matter:** an extreme percentage based on a small number of reports should be interpreted cautiously.
-- **Metrics differ by model and filter context:** totals can vary across Python, Tableau and Power BI when the grain, included records, source fields, filters or calculation definitions differ.
+- **Metrics differ by model and filter context:** totals can vary when source fields, filters or calculation definitions differ.
 - **Partial-year coverage:** 2026 data ends at Q3 in this project.
 
 For additional context, refer to the [FDA FAERS Public Dashboard – About](https://fis.fda.gov/extensions/fpdwidgets/2e01da82-13fe-40e0-8c38-4da505737e36.html).
