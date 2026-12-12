@@ -680,61 +680,15 @@ st.set_page_config(
 )
 
 
-# Optional authentication. Configure either Streamlit OIDC ([auth] + ALLOWED_EMAILS)
-# or APP_ACCESS_PASSWORD in Streamlit Cloud Secrets. In public mode, server API keys
-# are deliberately disabled; visitors must provide their own key in their session.
+# Public access mode: sign-in screen and email allowlist gate removed so any visitor can open the app directly.
 def _read_secret(name: str, default=None):
-    try:
-        return st.secrets.get(name, default)
-    except Exception:
-        return os.environ.get(name, default)
+  try:
+    return st.secrets.get(name, default)
+  except Exception:
+    return os.environ.get(name, default)
 
 
-_auth_settings = _read_secret("auth", {}) or {}
-_auth_configured = bool(_auth_settings)
-_password_secret = str(_read_secret("APP_ACCESS_PASSWORD", "") or "")
 _server_keys_enabled = False
-
-if _auth_configured:
-    try:
-        _logged_in = bool(st.user.is_logged_in)
-    except Exception:
-        _logged_in = False
-    if not _logged_in:
-        st.title("FAERS Clinical Suite")
-        st.info("Sign in to access this application.")
-        if st.button("Sign in", type="primary"):
-            st.login()
-        st.stop()
-    try:
-        _email = str(st.user.email).strip().casefold()
-    except Exception:
-        _email = ""
-    _allowed = _read_secret("ALLOWED_EMAILS", []) or []
-    _allowed = {str(x).strip().casefold() for x in _allowed if str(x).strip()}
-    if not _allowed or _email not in _allowed:
-        st.error("This account is not authorized to use the FAERS Clinical Suite. Contact the app owner.")
-        if st.button("Sign out"):
-            st.logout()
-        st.stop()
-    _server_keys_enabled = True
-    st.sidebar.caption(f"Signed in: {_email}")
-    if st.sidebar.button("Sign out", key="auth_sign_out"):
-        st.logout()
-        st.stop()
-elif _password_secret:
-    if not st.session_state.get("app_authenticated", False):
-        st.title("FAERS Clinical Suite")
-        supplied = st.text_input("Application password", type="password")
-        if st.button("Unlock application", type="primary"):
-            if hmac.compare_digest(supplied, _password_secret):
-                st.session_state.app_authenticated = True
-                st.rerun()
-            else:
-                st.error("Incorrect password.")
-        st.stop()
-    _server_keys_enabled = True
-
 st.session_state["server_keys_enabled"] = _server_keys_enabled
 
 # Migrate the old first-run dark default to Clean Daylight. A user can still
