@@ -1415,7 +1415,7 @@ def render_report_generator(reports, meta, period_range, drug_options, signal_fu
     with left_col:
         drug = st.selectbox(labels("Drug / active ingredient", "الدواء / المادة الفعالة"), drug_options, key="fx_report_drug")
         include_ai = st.checkbox(labels("Include an AI-assisted interpretation", "تضمين تفسير بمساعدة الذكاء الاصطناعي"), value=True, key="fx_report_ai")
-        generate = st.button(labels("Generate research report", "إنشاء تقرير بحثي"), type="primary", key="fx_report_generate", use_container_width=True)
+        generate = st.button(labels("Generate research report", "إنشاء تقرير بحثي"), type="primary", key="fx_report_generate", icon=":material/auto_awesome:", use_container_width=True)
     if generate:
         signal_df = signal_function(drug)
         ai_narrative = ""
@@ -1445,6 +1445,7 @@ def render_report_generator(reports, meta, period_range, drug_options, signal_fu
             "top": [(str(k), int(v)) for k, v in top_terms(cohort, "_reactions", 8).items()],
             "ai": bool(ai_narrative),
         }
+        st.toast(labels("Research report ready.", "التقرير البحثي جاهز."), icon="📄")
     with right_col:
         with st.container(key="research_report_scroll"):
             if st.session_state.get("fx_report_ai_error"):
@@ -1799,27 +1800,27 @@ def _capsule_figure(color_key: str):
 
 
 def _molecule_viewer_html(sdf: str, drug_name: str, fallback_text: str = "3D molecular viewer unavailable.", height: int = 235) -> str:
-    """Embed 3Dmol.js molecular ball-and-stick rendering for PubChem SDF."""
+    """Embed 3Dmol.js molecular ball-and-stick rendering with gentle auto-rotation."""
     payload = base64.b64encode(sdf.encode("utf-8")).decode("ascii")
     fallback_payload = base64.b64encode(str(fallback_text).encode("utf-8")).decode("ascii")
     safe_name = html.escape(str(drug_name))
     return f'''<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <script src="https://3Dmol.org/build/3Dmol-min.js"></script>
-<style>html,body{{margin:0;padding:0;background:transparent;overflow:hidden;font-family:Arial,sans-serif}}#faers-mol-viewer{{width:100%;height:{int(height)}px;border:1px solid #d7e6f0;border-radius:14px;background:linear-gradient(145deg,#fbfdff,#e8f4fb);overflow:hidden}}#faers-mol-fallback{{height:100%;display:flex;align-items:center;justify-content:center;padding:18px;box-sizing:border-box;color:#415a6b;font-size:13px;line-height:1.5;text-align:center}}</style></head>
-<body><div id="faers-mol-viewer"><div id="faers-mol-fallback">Loading molecular structure for {safe_name}...</div></div>
-<script>(function(){{const encoded="{payload}";const fallbackEncoded="{fallback_payload}";const host=document.getElementById("faers-mol-viewer");function fallback(){{host.innerHTML="";const n=document.createElement("div");n.id="faers-mol-fallback";n.textContent=atob(fallbackEncoded);host.appendChild(n);}}if(!window.$3Dmol){{fallback();return;}}try{{host.innerHTML="";const viewer=$3Dmol.createViewer(host,{{backgroundColor:"#f5faff"}});viewer.addModel(atob(encoded),"sdf");viewer.setStyle({{}},{{stick:{{radius:0.16}},sphere:{{scale:0.22}}}});viewer.zoomTo();viewer.render();window.addEventListener("resize",()=>viewer.resize());}}catch(e){{fallback();}}}})();</script></body></html>'''
+<style>html,body{{margin:0;padding:0;background:transparent;overflow:hidden;font-family:Inter,Arial,sans-serif}}.v-wrap{{position:relative;width:100%;height:{int(height)}px;border:1px solid rgba(29,111,216,.28);border-radius:14px;background:radial-gradient(circle at 30% 25%,#ffffff,#e6f3fb);box-shadow:inset 0 0 22px rgba(29,111,216,.06);overflow:hidden}}#faers-mol-viewer{{width:100%;height:100%}}.v-badge{{position:absolute;right:8px;bottom:8px;z-index:5;padding:3px 8px;border-radius:999px;background:rgba(255,255,255,.86);border:1px solid rgba(29,111,216,.24);color:#1e3a5f;font-size:10px;font-weight:700;backdrop-filter:blur(6px);pointer-events:none}}#faers-mol-fallback{{height:100%;display:flex;align-items:center;justify-content:center;padding:18px;box-sizing:border-box;color:#415a6b;font-size:13px;line-height:1.5;text-align:center}}</style></head>
+<body><div class="v-wrap"><div id="faers-mol-viewer"><div id="faers-mol-fallback">Loading molecular structure for {safe_name}...</div></div><span class="v-badge">3D Interactive · Double-click spin</span></div>
+<script>(function(){{const encoded="{payload}";const fallbackEncoded="{fallback_payload}";const host=document.getElementById("faers-mol-viewer");function fallback(){{host.innerHTML="";const n=document.createElement("div");n.id="faers-mol-fallback";n.textContent=atob(fallbackEncoded);host.appendChild(n);}}if(!window.$3Dmol){{fallback();return;}}try{{host.innerHTML="";const viewer=$3Dmol.createViewer(host,{{backgroundColor:"#f5faff"}});viewer.addModel(atob(encoded),"sdf");viewer.setStyle({{}},{{stick:{{radius:0.16}},sphere:{{scale:0.22}}}});viewer.zoomTo();let spinning=true;viewer.spin("y",0.35);viewer.render();host.addEventListener("pointerdown",()=>{{if(spinning){{viewer.spin(false);spinning=false;}}}});host.addEventListener("dblclick",()=>{{spinning=!spinning;viewer.spin(spinning?"y":false,0.35);}});window.addEventListener("resize",()=>viewer.resize());}}catch(e){{fallback();}}}})();</script></body></html>'''
 
 
 def _protein_viewer_html(cif: str, drug_name: str, fallback_text: str = "Protein structure viewer unavailable.", height: int = 235) -> str:
-    """Embed 3Dmol.js cartoon/ribbon rendering for an RCSB mmCIF protein structure."""
+    """Embed 3Dmol.js cartoon/ribbon rendering with gentle auto-rotation."""
     payload = base64.b64encode(cif.encode("utf-8")).decode("ascii")
     fallback_payload = base64.b64encode(str(fallback_text).encode("utf-8")).decode("ascii")
     safe_name = html.escape(str(drug_name))
     return f'''<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <script src="https://3Dmol.org/build/3Dmol-min.js"></script>
-<style>html,body{{margin:0;padding:0;background:transparent;overflow:hidden;font-family:Arial,sans-serif}}#faers-protein-viewer{{width:100%;height:{int(height)}px;border:1px solid #d7e6f0;border-radius:14px;background:linear-gradient(145deg,#fbfdff,#e8f4fb);overflow:hidden}}#faers-protein-fallback{{height:100%;display:flex;align-items:center;justify-content:center;padding:18px;box-sizing:border-box;color:#415a6b;font-size:13px;line-height:1.5;text-align:center}}</style></head>
-<body><div id="faers-protein-viewer"><div id="faers-protein-fallback">Loading protein structure for {safe_name}...</div></div>
-<script>(function(){{const encoded="{payload}";const fallbackEncoded="{fallback_payload}";const host=document.getElementById("faers-protein-viewer");function fallback(){{host.innerHTML="";const n=document.createElement("div");n.id="faers-protein-fallback";n.textContent=atob(fallbackEncoded);host.appendChild(n);}}if(!window.$3Dmol){{fallback();return;}}try{{host.innerHTML="";const viewer=$3Dmol.createViewer(host,{{backgroundColor:"#f5faff"}});viewer.addModel(atob(encoded),"cif");viewer.setStyle({{}},{{cartoon:{{color:"spectrum"}}}});viewer.zoomTo();viewer.render();window.addEventListener("resize",()=>viewer.resize());}}catch(e){{fallback();}}}})();</script></body></html>'''
+<style>html,body{{margin:0;padding:0;background:transparent;overflow:hidden;font-family:Inter,Arial,sans-serif}}.v-wrap{{position:relative;width:100%;height:{int(height)}px;border:1px solid rgba(13,148,136,.30);border-radius:14px;background:radial-gradient(circle at 30% 25%,#ffffff,#e5f6f4);box-shadow:inset 0 0 22px rgba(13,148,136,.06);overflow:hidden}}#faers-protein-viewer{{width:100%;height:100%}}.v-badge{{position:absolute;right:8px;bottom:8px;z-index:5;padding:3px 8px;border-radius:999px;background:rgba(255,255,255,.86);border:1px solid rgba(13,148,136,.24);color:#0f766e;font-size:10px;font-weight:700;backdrop-filter:blur(6px);pointer-events:none}}#faers-protein-fallback{{height:100%;display:flex;align-items:center;justify-content:center;padding:18px;box-sizing:border-box;color:#415a6b;font-size:13px;line-height:1.5;text-align:center}}</style></head>
+<body><div class="v-wrap"><div id="faers-protein-viewer"><div id="faers-protein-fallback">Loading protein structure for {safe_name}...</div></div><span class="v-badge">3D Ribbon · Double-click spin</span></div>
+<script>(function(){{const encoded="{payload}";const fallbackEncoded="{fallback_payload}";const host=document.getElementById("faers-protein-viewer");function fallback(){{host.innerHTML="";const n=document.createElement("div");n.id="faers-protein-fallback";n.textContent=atob(fallbackEncoded);host.appendChild(n);}}if(!window.$3Dmol){{fallback();return;}}try{{host.innerHTML="";const viewer=$3Dmol.createViewer(host,{{backgroundColor:"#f5faff"}});viewer.addModel(atob(encoded),"cif");viewer.setStyle({{}},{{cartoon:{{color:"spectrum"}}}});viewer.zoomTo();let spinning=true;viewer.spin("y",0.30);viewer.render();host.addEventListener("pointerdown",()=>{{if(spinning){{viewer.spin(false);spinning=false;}}}});host.addEventListener("dblclick",()=>{{spinning=!spinning;viewer.spin(spinning?"y":false,0.30);}});window.addEventListener("resize",()=>viewer.resize());}}catch(e){{fallback();}}}})();</script></body></html>'''
 
 
 def render_drug_visual(drug_name: Optional[str], rows: Optional[pd.DataFrame], reports: Optional[pd.DataFrame],
@@ -2051,8 +2052,9 @@ def render_network(reports, labels):
             paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
             hoverlabel=dict(bgcolor="#F7FBFE", bordercolor="#C5DCEB", font=dict(color="#17364B")),
         )
-        st.caption(labels("Stronger links represent more co-reports; line styling is a relative visual scale within this view.", "تعني الوصلات الأقوى عدداً أكبر من التقارير المشتركة؛ وسماكة الخط وشفافيته مقياس بصري نسبي داخل هذا العرض."))
-        st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
+        with st.container(key="network_graph_card"):
+            st.caption(labels("Stronger links represent more co-reports; line styling is a relative visual scale within this view.", "تعني الوصلات الأقوى عدداً أكبر من التقارير المشتركة؛ وسماكة الخط وشفافيته مقياس بصري نسبي داخل هذا العرض."))
+            st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
     with right_col:
         st.subheader(labels("Strongest co-reporting links", "أقوى روابط الإبلاغ المشترك"))
         with st.container(key="network_links_scroll"):
@@ -2281,10 +2283,10 @@ def inject_responsive_css(st_module):
         [class*="st-key-dashboard_kpi_3"] [data-testid="stMetric"] {border-top-color:var(--faers-coral)!important;}
         [class*="st-key-dashboard_kpi_"] [data-testid="stMetric"]:hover {transform:translateY(-2px);box-shadow:0 9px 22px rgba(19,76,111,.12);}
         [class*="st-key-dashboard_kpi_"] [data-testid="stMetricValue"] {overflow:visible;white-space:normal;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;line-height:1.12;}
-        [class*="st-key-drug_visual_card_"] {border:1px solid #D6E2EC;border-radius:12px;padding:12px 14px;background:linear-gradient(135deg,rgba(255,255,255,.98),rgba(239,247,252,.96));box-shadow:0 5px 16px rgba(21,83,119,.055);margin:8px 0 14px;}
-        [class*="st-key-drug_visual_card_"] [data-testid="stMetric"] {background:rgba(255,255,255,.82);border:1px solid rgba(130,170,194,.25);padding:8px 10px;border-radius:10px;}
+        [class*="st-key-drug_visual_card_"] {border:1px solid rgba(113,160,190,.30);border-radius:14px;padding:12px 14px;background:linear-gradient(135deg,var(--secondary-background-color),rgba(29,111,216,.06));backdrop-filter:blur(10px);box-shadow:0 6px 20px rgba(21,83,119,.08);margin:8px 0 14px;}
+        [class*="st-key-drug_visual_card_"] [data-testid="stMetric"] {background:var(--secondary-background-color);border:1px solid rgba(130,170,194,.28);padding:8px 10px;border-radius:10px;}
         [class*="st-key-drug_visual_card_"] [data-testid="stMetricValue"] {font-size:1.3rem;white-space:normal;overflow-wrap:anywhere;}
-        [class*="st-key-network_graph_card"] {border:1px solid #D6E2EC;border-radius:12px;padding:10px 12px;background:linear-gradient(145deg,rgba(255,255,255,.98),rgba(238,247,252,.96));box-shadow:0 6px 18px rgba(15,75,110,.06);margin:8px 0 14px;}
+        [class*="st-key-network_graph_card"] {border:1px solid rgba(113,160,190,.30);border-radius:14px;padding:10px 12px;background:linear-gradient(145deg,var(--secondary-background-color),rgba(13,148,136,.05));backdrop-filter:blur(10px);box-shadow:0 6px 20px rgba(15,75,110,.08);margin:8px 0 14px;}
         .faers-status-card {display:flex;align-items:flex-start;gap:11px;width:100%;min-width:0;padding:13px 15px;margin:8px 0 12px;border:1px solid rgba(128,150,170,.24);border-radius:12px;background:linear-gradient(135deg,var(--secondary-background-color),rgba(232,244,252,.55));box-shadow:0 4px 14px rgba(91,137,166,.075);}
         .faers-status-card .status-icon {flex:0 0 34px;width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:rgba(29,111,216,.10);color:var(--faers-navy);font-weight:900;}
         .faers-status-card .status-brand-icon {flex:0 0 32px;width:32px;height:32px;border-radius:8px;background:#F8FBFE;border:1px solid rgba(128,150,170,.30);overflow:hidden;padding:2px;display:flex;align-items:center;justify-content:center;box-sizing:border-box;}
