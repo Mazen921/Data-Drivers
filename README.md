@@ -107,8 +107,6 @@ The following figures summarize the project presentation and the default dashboa
 | Median FDA time | **158.5 days** | Median time shown for the FDA initial/follow-up reporting analysis. |
 | Median manufacturer delay | **251 days** | Median event-to-manufacturer-report delay across the 15 largest senders in the presentation. |
 
-**Metric comparability:** Tableau's default filters produce **36,680 reports** after excluding records with unknown age group and unknown outcome severity. Its KPI displays the median FDA time as approximately **159 days** (158.5 in the project presentation). Drug totals also vary by tool and field—for example, `drugname` and `active_ingredient` are not interchangeable. Use the relevant tool's measure definition when comparing figures.
-
 ## 5. Solution Architecture
 
 The project follows a multi-layer workflow from source data to interactive reporting.
