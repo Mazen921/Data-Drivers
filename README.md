@@ -309,7 +309,7 @@ Shared responsibilities included:
 
 - Frequently reported drugs across the project outputs include Sodium Chloride, Teduglutide, Uptravi and Enhertu. Their exact order and report counts vary by tool, filters and drug-field definition.
 - Commonly reported reactions include nausea, off-label use and diarrhoea.
-- Selected drugs show high fatal-outcome proportions within the reports analyzed. For example, Zuclopenthixol and Clozaril have high percentages in small report groups, while Uptravi and Enhertu combine larger report volumes with notable fatal-outcome shares.
+- Selected drugs show high fatal-outcome proportions within the reports analyzed. For example, Zuclopenthixol and Clozaril have high percentages in small report groups, while Uptravi and Enhertu combine larger report volumes with notable fatal-outcome shares. Drug indication and case severity must to be put in consideration.
 
 **Reporting time**
 
