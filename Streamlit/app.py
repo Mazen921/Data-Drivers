@@ -1070,7 +1070,7 @@ st.markdown("""
   left: 50% !important;
   bottom: 10px !important;
   transform: translateX(-50%) !important;
-  width: min(900px, calc(100vw - 64px)) !important;
+  width: min(1060px, calc(100vw - 64px)) !important;
   z-index: 99990 !important;
   padding: 3px 8px !important;
   border: 1px solid rgba(255,255,255,.68) !important;
@@ -1115,10 +1115,19 @@ st.markdown("""
 [data-testid="stMain"] .st-key-faers_mobile_menu button:active {
   transform: scale(.98) !important;
 }
+[data-testid="stMain"] .st-key-faers_mobile_menu button { position: relative !important; overflow: hidden !important; }
 [data-testid="stMain"] .st-key-faers_mobile_menu button[kind="primary"] {
   color: #0878cf !important;
-  background: rgba(255,255,255,.62) !important;
-  box-shadow: inset 0 0 0 1px rgba(255,255,255,.45) !important;
+  background: rgba(255,255,255,.66) !important;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.55), 0 4px 14px rgba(8,120,207,.42), 0 0 0 3px rgba(255,255,255,.18) !important;
+}
+[data-testid="stMain"] .st-key-faers_mobile_menu button[kind="primary"]::after {
+  content: ""; position: absolute; left: 50%; bottom: 2px; width: 5px; height: 5px; margin-left: -2.5px;
+  border-radius: 50%; background: #0878cf; box-shadow: 0 0 6px rgba(8,120,207,.8);
+}
+@media (max-width: 760px) {
+  /* eight buttons: keep only the icons on narrow screens */
+  [data-testid="stMain"] .st-key-faers_mobile_menu button p { display: none !important; }
 }
 @media (max-width: 520px) {
   [data-testid="stMain"] .st-key-faers_mobile_menu {
@@ -1136,36 +1145,33 @@ st.markdown("""
 </style>
 """, unsafe_allow_html=True)
 
-menu_labels = (
-    ("Home", "الرئيسية"), ("Files", "الملفات"),
-    ("Reports", "التقارير"), ("Settings", "الإعدادات"),
-)
+# One button per application page (same glass-pill style); each icon matches the page's purpose.
 menu_actions = (
-    ("Home", menu_labels[0], "dashboard", ":material/home:"),
-    ("Files", menu_labels[1], "explorer", ":material/folder:"),
-    ("Reports", menu_labels[2], "reports", ":material/description:"),
-    ("Settings", menu_labels[3], None, ":material/settings:"),
+    ("dashboard", ("Dashboard", "اللوحة"), ":material/dashboard:"),
+    ("compare", ("Compare", "المقارنة"), ":material/compare_arrows:"),
+    ("signals", ("Signals", "الإشارات"), ":material/troubleshoot:"),
+    ("wizard", ("Wizard", "المعالج"), ":material/medical_services:"),
+    ("timeline", ("Timeline", "الخط الزمني"), ":material/timeline:"),
+    ("explorer", ("Explorer", "المستكشف"), ":material/table_view:"),
+    ("reports", ("Reports", "التقارير"), ":material/description:"),
+    ("labels", ("Labels", "النشرات"), ":material/fact_check:"),
 )
+_nav_full_names = dict(NAVIGATION)
 with st.container(key="faers_mobile_menu"):
-    menu_columns = st.columns(4, gap="small")
-    for column, (key, words, destination, icon_name) in zip(menu_columns, menu_actions):
+    menu_columns = st.columns(len(menu_actions), gap="small")
+    for position, (column, (destination, words, icon_name)) in enumerate(zip(menu_columns, menu_actions), start=1):
         with column:
             label = words[0] if lang == "English" else words[1]
-            is_active = (
-                st.session_state.get("active_app_section") == destination
-                if destination else False
-            )
+            is_active = st.session_state.get("active_app_section") == destination
             if st.button(
                 label,
-                key=f"faers_mobile_menu_{key.lower()}",
+                key=f"faers_mobile_menu_{destination}",
                 icon=icon_name,
+                help=f"{_nav_full_names.get(destination, label)}  ·  Alt+{position}",
                 type="primary" if is_active else "secondary",
                 use_container_width=True,
             ):
-                if destination:
-                    st.session_state["active_app_section"] = destination
-                else:
-                    st.session_state["mobile_menu_settings_open"] = True
+                st.session_state["active_app_section"] = destination
                 st.rerun()
 
 st.sidebar.caption("All sections" if lang == "English" else "كل الأقسام")
@@ -1176,6 +1182,7 @@ active_section = st.sidebar.selectbox(
     key="active_app_section",
     label_visibility="collapsed",
 )
+quick_tools_slot = st.sidebar.container()
 
 # Sleek Action-Button Settings Expander (from app.py)
 with st.sidebar.expander(T("ui_settings"), expanded=st.session_state.pop("mobile_menu_settings_open", False)):
@@ -1420,6 +1427,122 @@ with st.sidebar.expander(T("ai_settings"), expanded=False):
         )
 
 _is_ar = lang == "العربية"
+def _go_section(section_id: str) -> None:
+    st.session_state["active_app_section"] = section_id
+
+
+def _open_drug_in(section_id: str, drug_name: str) -> None:
+    """Jump to a page with the given drug pre-selected."""
+    if section_id == "wizard":
+        quick_go(drug_name)
+    elif section_id == "timeline":
+        st.session_state["fx_timeline_drug"] = clean_faers_drugname(drug_name)
+    elif section_id == "labels":
+        st.session_state["fx_label_drug"] = drug_name
+    elif section_id == "compare":
+        st.session_state["cmp_a"] = drug_name
+    st.session_state["active_app_section"] = section_id
+
+
+def _toggle_theme() -> None:
+    dark_now = THEMES.get(st.session_state.get("cfg_theme"), THEMES["Clean Daylight (Light)"])["mode"] == "dark"
+    st.session_state["cfg_theme"] = "Clean Daylight (Light)" if dark_now else "Midnight Navy (Dark)"
+    st.session_state["cfg_theme_user_selected"] = True
+    st.session_state.pop("settings_theme_select", None)
+
+
+_recents = st.session_state.setdefault("recent_drugs", [])
+_current_drug = st.session_state.get("drug_name")
+if _current_drug and _current_drug != ANY and (not _recents or _recents[0] != _current_drug):
+    if _current_drug in _recents:
+        _recents.remove(_current_drug)
+    _recents.insert(0, _current_drug)
+    del _recents[6:]
+
+with quick_tools_slot:
+    _qs_col, _theme_col = st.columns([4, 1], gap="small")
+    with _qs_col:
+        with st.popover(L("Quick search", "بحث سريع"), icon=":material/search:", use_container_width=True):
+            _query = st.text_input(L("Search pages or drugs", "ابحث عن صفحة أو دواء"), key="quick_search_q", label_visibility="collapsed",
+                                   placeholder=L("Search pages or drugs…", "ابحث عن صفحة أو دواء…"))
+            _needle = (_query or "").strip().casefold()
+            if not _needle:
+                st.caption(L("Type a page name or a drug to jump straight to it.", "اكتب اسم صفحة أو دواء للانتقال إليه مباشرة."))
+                if _recents:
+                    st.caption(L("Recent drugs", "أدوية حديثة"))
+                    for _ri, _rdrug in enumerate(_recents[:5]):
+                        st.button(str(_rdrug), key=f"qs_recent_{_ri}", on_click=_open_drug_in, args=("wizard", _rdrug), icon=":material/history:", use_container_width=True)
+                st.caption(L("Shortcuts: Alt+1–8 pages · Ctrl+K search", "الاختصارات: Alt+1–8 للصفحات · Ctrl+K للبحث"))
+            else:
+                for _sid, _label in [(s, lbl) for s, lbl in NAVIGATION if _needle in lbl.casefold() or _needle in s][:4]:
+                    st.button(_label, key=f"qs_page_{_sid}", on_click=_go_section, args=(_sid,), icon=":material/arrow_forward:", use_container_width=True)
+                _drug_hits = [d for d in drugs_all if _needle in str(d).casefold()][:5] if data_ok else []
+                for _i, _drug in enumerate(_drug_hits):
+                    st.markdown(f"**{html.escape(str(_drug))}**")
+                    _row_a, _row_b = st.columns(2, gap="small")
+                    for _slot, (_sid, _name) in zip((_row_a, _row_b, _row_a, _row_b), (("wizard", L("Wizard", "المعالج")), ("timeline", L("Timeline", "الخط الزمني")), ("compare", L("Compare", "المقارنة")), ("labels", L("Labels", "النشرات")))):
+                        _slot.button(_name, key=f"qs_{_i}_{_sid}", on_click=_open_drug_in, args=(_sid, _drug), use_container_width=True)
+                if not _drug_hits and not any(_needle in lbl.casefold() or _needle in s for s, lbl in NAVIGATION):
+                    st.caption(L("No matching page or drug.", "لا توجد صفحة أو دواء مطابق."))
+    with _theme_col:
+        _is_dark_theme = THEMES[ACTIVE_THEME_NAME]["mode"] == "dark"
+        st.button(" ", key="quick_theme_toggle", icon=":material/light_mode:" if _is_dark_theme else ":material/dark_mode:", on_click=_toggle_theme,
+                  help=L("Switch to the light theme", "التبديل إلى السمة الفاتحة") if _is_dark_theme else L("Switch to the dark theme", "التبديل إلى السمة الداكنة"),
+                  use_container_width=True)
+    st.toggle(L("Focus mode", "وضع التركيز"), key="focus_mode", help=L("Hide the header and dataset note for more room", "إخفاء الترويسة وملاحظة البيانات لمساحة أكبر"))
+    _anim_col, _bg_col = st.columns([1.0, 1.35], gap="small")
+    with _anim_col:
+        st.toggle(L("Animations", "الحركات"), value=True, key="anim_enabled", help=L("Turn motion effects off on slower devices", "أوقف الحركات على الأجهزة البطيئة"))
+    with _bg_col:
+        _bg_labels = {
+            "aurora_mesh": L("Aurora Mesh", "شفق متدرج"),
+            "orbital_waves": L("Orbital Rings", "حلقات مدارية"),
+            "clinical_prism": L("Clinical Prism", "منشور سريري"),
+            "minimal_clean": L("Minimal Clean", "خلفية هادئة"),
+        }
+        st.selectbox(
+            L("Background", "الخلفية"),
+            list(_bg_labels.keys()),
+            key="bg_preset",
+            format_func=lambda k: _bg_labels.get(k, k),
+            label_visibility="collapsed",
+        )
+
+_pinned = st.session_state.setdefault("pinned_drugs", [])
+with st.sidebar.expander(L("Pinned Drug Watchlist", "قائمة الأدوية المثبتة") + (f" ({len(_pinned)})" if _pinned else ""), expanded=False):
+    if _current_drug and _current_drug != ANY:
+        if _current_drug not in _pinned:
+            if st.button(L("Pin current drug: ", "تثبيت الدواء الحالي: ") + str(_current_drug), key="pin_curr_drug_btn", icon=":material/push_pin:", use_container_width=True):
+                _pinned.append(_current_drug)
+                st.rerun()
+        else:
+            if st.button(L("Unpin: ", "إلغاء تثبيت: ") + str(_current_drug), key="unpin_curr_drug_btn", icon=":material/keep_off:", use_container_width=True):
+                _pinned.remove(_current_drug)
+                st.rerun()
+    if _pinned:
+        for _pi, _pdrug in enumerate(list(_pinned)):
+            _pc1, _pc2, _pc3 = st.columns([2.6, 1.0, 0.8], gap="small")
+            _pcount = drug_counts.get(_pdrug, 0) if data_ok else 0
+            _pc1.markdown(f"<div style='font-size:.76rem;font-weight:700;padding-top:4px;'>{html.escape(str(_pdrug))} <span style='opacity:.65;'>({int(_pcount):,})</span></div>", unsafe_allow_html=True)
+            _pc2.button(L("Open", "فتح"), key=f"pin_open_{_pi}", on_click=_open_drug_in, args=("wizard", _pdrug), use_container_width=True)
+            if _pc3.button("×", key=f"pin_del_{_pi}", use_container_width=True):
+                _pinned.remove(_pdrug)
+                st.rerun()
+        if len(_pinned) >= 2:
+            def _compare_pinned_pair():
+                st.session_state["cmp_a"] = _pinned[0]
+                st.session_state["cmp_b"] = _pinned[1]
+                st.session_state["active_app_section"] = "compare"
+            st.button(
+                L(f"Compare {_pinned[0]} vs {_pinned[1]}", f"مقارنة {_pinned[0]} مع {_pinned[1]}"),
+                key="compare_pinned_pair_btn",
+                on_click=_compare_pinned_pair,
+                icon=":material/compare_arrows:",
+                use_container_width=True,
+            )
+    else:
+        st.caption(L("Select a drug in the Wizard or Quick Search, then pin it here for fast access.", "اختر دواءً من المعالج أو البحث السريع ثم ثبّته هنا للوصول السريع."))
+
 with st.sidebar.expander("إشارات المجموعات المحفوظة" if _is_ar else "Saved Cohort Bookmarks", expanded=False):
     st.caption("تُحفظ هذه الإشارات في جلستك الحالية فقط ولا تظهر للزوار الآخرين." if _is_ar else "Bookmarks are private to this browser session and are cleared when the session ends.")
     preset_name = st.text_input("اسم الإشارة" if _is_ar else "Preset name", key="preset_name_input")
@@ -1436,6 +1559,7 @@ with st.sidebar.expander("إشارات المجموعات المحفوظة" if _
             st.session_state.saved_presets[preset_name.strip()] = snapshot
             persist_presets(st.session_state.saved_presets)
             st.success("تم حفظ إشارة المجموعة في جلستك الحالية." if _is_ar else "Cohort bookmark saved for this session.")
+            st.toast("تم حفظ إشارة المجموعة." if _is_ar else "Cohort bookmark saved.", icon="🔖")
     if st.session_state.saved_presets:
         preset_names = sorted(st.session_state.saved_presets)
         chosen_preset = st.selectbox("الإشارات المحفوظة" if _is_ar else "Saved presets", preset_names, key="load_preset_select")
@@ -1518,6 +1642,82 @@ st.sidebar.markdown(
 # 8. GLOBAL CSS & JAVASCRIPT ENGINE (FROM APP.PY + RTL & WIZARD CARDS)
 # =============================================================================
 direction = "rtl" if lang == "العربية" else "ltr"
+_ANIM_ON = bool(st.session_state.get("anim_enabled", True))
+_BG_PRESET = st.session_state.get("bg_preset", "aurora_mesh")
+_MOTION_MODE = "off" if not _ANIM_ON else st.session_state.get("motion_intensity", "vibrant")
+_ANIM_OFF_CSS = (
+    "*, *::before, *::after { animation: none !important; transition-duration: .001ms !important; } "
+    ".stApp::before, .stApp::after, [data-testid='stAppViewContainer']::before { animation: none !important; }"
+)
+if _BG_PRESET == "orbital_waves":
+    _BG_LAYER_CSS = f'''
+        .stApp::before {{
+            content: ""; position: fixed; inset: -30%; z-index: -2; pointer-events: none; will-change: transform;
+            background:
+                repeating-radial-gradient(circle at 22% 28%, {hex_rgba(COLORS['primary'], 0.08)} 0 1px, transparent 1px 64px),
+                repeating-radial-gradient(circle at 78% 72%, {hex_rgba(COLORS['secondary'], 0.07)} 0 1px, transparent 1px 82px),
+                radial-gradient(42% 38% at 24% 26%, {hex_rgba(COLORS['primary'], 0.24)} 0%, transparent 72%),
+                radial-gradient(38% 34% at 78% 74%, {hex_rgba(COLORS['secondary'], 0.20)} 0%, transparent 72%);
+            animation: faers-orbit-drift 38s linear infinite;
+        }}
+        .stApp::after {{
+            content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+            background-image: radial-gradient({hex_rgba(COLORS['tertiary'], 0.22)} 1.25px, transparent 1.5px);
+            background-size: 32px 32px;
+            -webkit-mask-image: radial-gradient(ellipse 90% 72% at 50% 10%, #000 0%, transparent 82%);
+            mask-image: radial-gradient(ellipse 90% 72% at 50% 10%, #000 0%, transparent 82%);
+        }}
+    '''
+elif _BG_PRESET == "clinical_prism":
+    _BG_LAYER_CSS = f'''
+        .stApp::before {{
+            content: ""; position: fixed; inset: -20%; z-index: -2; pointer-events: none; will-change: transform;
+            background:
+                linear-gradient(125deg,
+                    {hex_rgba(COLORS['primary'], 0.16)} 0%,
+                    {hex_rgba(COLORS['secondary'], 0.14)} 36%,
+                    {hex_rgba(COLORS['tertiary'], 0.15)} 70%,
+                    {hex_rgba(COLORS['primary'], 0.16)} 100%);
+            background-size: 240% 240%;
+            animation: faers-prism-shift 24s ease-in-out infinite alternate;
+        }}
+        .stApp::after {{
+            content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+            background-image:
+                linear-gradient(to right, {hex_rgba(COLORS['primary'], 0.06)} 1px, transparent 1px),
+                linear-gradient(to bottom, {hex_rgba(COLORS['primary'], 0.06)} 1px, transparent 1px);
+            background-size: 36px 36px;
+            -webkit-mask-image: radial-gradient(ellipse 88% 70% at 50% 8%, #000 0%, transparent 80%);
+            mask-image: radial-gradient(ellipse 88% 70% at 50% 8%, #000 0%, transparent 80%);
+        }}
+    '''
+elif _BG_PRESET == "minimal_clean":
+    _BG_LAYER_CSS = f'''
+        .stApp::before {{
+            content: ""; position: fixed; inset: 0; z-index: -2; pointer-events: none;
+            background: radial-gradient(75% 55% at 50% 0%, {hex_rgba(COLORS['primary'], 0.11)} 0%, transparent 75%);
+        }}
+        .stApp::after {{ content: none; }}
+    '''
+else:
+    _BG_LAYER_CSS = f'''
+        .stApp::before {{
+            content: ""; position: fixed; inset: -25%; z-index: -2; pointer-events: none; will-change: transform;
+            background:
+                radial-gradient(40% 36% at 16% 20%, {hex_rgba(COLORS['primary'], 0.25)} 0%, transparent 70%),
+                radial-gradient(36% 32% at 84% 16%, {hex_rgba(COLORS['secondary'], 0.21)} 0%, transparent 70%),
+                radial-gradient(42% 38% at 72% 84%, {hex_rgba(COLORS['tertiary'], 0.19)} 0%, transparent 70%),
+                radial-gradient(32% 30% at 14% 86%, {hex_rgba(COLORS['primary'], 0.15)} 0%, transparent 70%);
+            animation: faers-aurora 28s ease-in-out infinite alternate;
+        }}
+        .stApp::after {{
+            content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+            background-image: radial-gradient({hex_rgba(COLORS['primary'], 0.19)} 1.15px, transparent 1.5px);
+            background-size: 24px 24px;
+            -webkit-mask-image: radial-gradient(ellipse 88% 68% at 50% 0%, #000 0%, transparent 80%);
+            mask-image: radial-gradient(ellipse 88% 68% at 50% 0%, #000 0%, transparent 80%);
+        }}
+    '''
 font_stack = "'Tajawal', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
 
 render_html(
@@ -1539,6 +1739,185 @@ render_html(
             color: {COLORS['text']} !important;
             font-family: {font_stack} !important;
         }}
+        /* ---- UI enhancements: ambient background, scrollbars, focus, button feedback, entrance + loading motion ---- */
+        /* Multi-layer ambient background + cursor spotlight + rich UI motion */
+        .stApp {{ isolation: isolate; background-color: {COLORS['background']} !important; }}
+        [data-testid="stAppViewContainer"], [data-testid="stMain"] {{ background-color: transparent !important; background-image: none !important; }}
+        [data-testid="stAppViewContainer"]::before {{
+            content: ""; position: fixed; inset: -40%; z-index: -1; pointer-events: none;
+            background: conic-gradient(from 120deg at 50% 50%,
+                transparent 0deg,
+                {hex_rgba(COLORS['primary'], 0.06)} 75deg,
+                transparent 150deg,
+                {hex_rgba(COLORS['secondary'], 0.06)} 240deg,
+                transparent 360deg);
+            animation: faers-conic-sweep 46s linear infinite;
+        }}
+        {_BG_LAYER_CSS}
+        @keyframes faers-aurora {{
+            0% {{ transform: translate3d(0, 0, 0) scale(1) rotate(0deg); }}
+            50% {{ transform: translate3d(3.5%, -2.5%, 0) scale(1.07) rotate(2.5deg); }}
+            100% {{ transform: translate3d(-3.5%, 2.5%, 0) scale(1.11) rotate(-2.5deg); }}
+        }}
+        @keyframes faers-orbit-drift {{
+            0% {{ transform: rotate(0deg) scale(1.04); }}
+            50% {{ transform: rotate(180deg) scale(1.08); }}
+            100% {{ transform: rotate(360deg) scale(1.04); }}
+        }}
+        @keyframes faers-prism-shift {{
+            0% {{ background-position: 0% 50%; transform: scale(1); }}
+            100% {{ background-position: 100% 50%; transform: scale(1.05); }}
+        }}
+        @keyframes faers-conic-sweep {{
+            from {{ transform: rotate(0deg); }}
+            to {{ transform: rotate(360deg); }}
+        }}
+        ::selection {{ background: {hex_rgba(COLORS['primary'], 0.28)}; }}
+        * {{ scrollbar-width: thin; scrollbar-color: {hex_rgba(COLORS['primary'], 0.45)} transparent; }}
+        *::-webkit-scrollbar {{ width: 8px; height: 8px; }}
+        *::-webkit-scrollbar-thumb {{ background: {hex_rgba(COLORS['primary'], 0.38)}; border-radius: 8px; }}
+        *::-webkit-scrollbar-thumb:hover {{ background: {hex_rgba(COLORS['primary'], 0.62)}; }}
+        *::-webkit-scrollbar-track {{ background: transparent; }}
+        button:focus-visible, input:focus-visible, textarea:focus-visible, [role="radio"]:focus-visible, [role="tab"]:focus-visible {{
+            outline: 2px solid {COLORS['primary']} !important; outline-offset: 2px !important;
+        }}
+        .stButton > button, .stDownloadButton > button {{
+            position: relative; overflow: hidden;
+            transition: transform .20s cubic-bezier(.22,1,.36,1), box-shadow .22s ease, border-color .22s ease, background-color .22s ease !important;
+        }}
+        .stButton > button:active, .stDownloadButton > button:active {{ transform: translateY(0) scale(.965) !important; }}
+        button[kind="primary"]:hover {{ box-shadow: 0 8px 22px {hex_rgba(COLORS['primary'], 0.42)} !important; }}
+        .faers-btn-ripple {{ background: {hex_rgba(COLORS['primary'], 0.30)} !important; }}
+        button[kind="primary"] .faers-btn-ripple {{ background: rgba(255,255,255,.48) !important; }}
+        @keyframes faers-rise {{ from {{ opacity: 0; transform: translateY(10px) scale(.99); }} to {{ opacity: 1; transform: none; }} }}
+        @keyframes faers-shimmer {{ 100% {{ transform: translateX(100%); }} }}
+        .dk-card, .gb-card, .ms-cell, .wz-card, .kpi-card, .lime-hero-card, .faers-u-card {{
+            animation: faers-rise .46s cubic-bezier(.22,.8,.3,1) backwards;
+        }}
+        .faers-status-card.faers-status-loading {{ position: relative; overflow: hidden; }}
+        .faers-status-card.faers-status-loading::after {{
+            content: ""; position: absolute; inset: 0; transform: translateX(-100%); pointer-events: none;
+            background: linear-gradient(110deg, transparent 30%, rgba(255,255,255,.42) 50%, transparent 70%);
+            animation: faers-shimmer 1.45s ease-in-out infinite;
+        }}
+        /* Glassmorphism cards + cursor-tracking radial spotlight */
+        .dk-card, .gb-card, .ms-cell, .wz-card {{
+            position: relative; overflow: hidden;
+            background: {hex_rgba(COLORS['card'], 0.82)} !important;
+            -webkit-backdrop-filter: blur(12px) saturate(145%); backdrop-filter: blur(12px) saturate(145%);
+            transition: transform .24s cubic-bezier(.22,1,.36,1), box-shadow .26s ease, border-color .24s ease;
+        }}
+        .dk-card::after, .gb-card::after, .ms-cell::after, .wz-card::after,
+        [class*="st-key-drug_visual_card_"]::after {{
+            content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0;
+            background: radial-gradient(240px circle at var(--mx, 50%) var(--my, 50%), {hex_rgba(COLORS['primary'], 0.16)}, transparent 72%);
+            transition: opacity .25s ease;
+        }}
+        .dk-card:hover::after, .gb-card:hover::after, .ms-cell:hover::after, .wz-card:hover::after,
+        [class*="st-key-drug_visual_card_"]:hover::after {{ opacity: 1; }}
+        .wz-card.hero {{ background: {COLORS['hero_bg']} !important; }}
+        .dk-card:hover, .gb-card:hover, .ms-cell:hover, .wz-card:hover {{
+            transform: translateY(-2.5px); border-color: {hex_rgba(COLORS['primary'], 0.62)} !important;
+            box-shadow: 0 14px 30px {hex_rgba(COLORS['primary'], 0.20)};
+        }}
+        .top-bar {{
+            position: relative; overflow: hidden;
+            -webkit-backdrop-filter: blur(12px) saturate(140%); backdrop-filter: blur(12px) saturate(140%);
+        }}
+        .top-bar::after {{
+            content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2.5px;
+            background: linear-gradient(90deg, {COLORS['primary']}, {COLORS['secondary']}, {COLORS['tertiary']}, {COLORS['primary']});
+            background-size: 220% 100%; animation: faers-pan 8s linear infinite;
+        }}
+        .demo-pill {{
+            display: inline-flex; align-items: center; gap: 6px;
+            box-shadow: 0 2px 10px {hex_rgba(COLORS['primary'], 0.15)};
+        }}
+        .demo-pill::before {{
+            content: ""; width: 7px; height: 7px; border-radius: 50%;
+            background: {COLORS['secondary']}; box-shadow: 0 0 0 3px {hex_rgba(COLORS['secondary'], 0.25)};
+            animation: faers-pulse-dot 2.2s ease-in-out infinite;
+        }}
+        [data-testid="stMain"] h1:not(.dash-title) {{
+            background: linear-gradient(95deg, {COLORS['text']} 0%, {COLORS['primary']} 58%, {COLORS['secondary']} 100%);
+            -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+        }}
+        .stButton > button[kind="primary"] {{
+            background: linear-gradient(120deg, {COLORS['primary']} 0%, {COLORS['secondary']} 55%, {COLORS['primary']} 100%) !important;
+            background-size: 220% 220% !important; animation: faers-pan 6s ease infinite;
+        }}
+        .stButton > button[kind="primary"]::before {{
+            content: ""; position: absolute; top: 0; left: -75%; width: 42%; height: 100%; pointer-events: none;
+            background: linear-gradient(120deg, transparent, rgba(255,255,255,.45), transparent); transform: skewX(-22deg);
+            transition: left .65s cubic-bezier(.22,1,.36,1);
+        }}
+        .stButton > button[kind="primary"]:hover::before {{ left: 135%; }}
+        [data-testid="stIconMaterial"] {{ display: inline-block; transition: transform .24s cubic-bezier(.34,1.56,.64,1); }}
+        .stButton > button:hover [data-testid="stIconMaterial"], .stDownloadButton > button:hover [data-testid="stIconMaterial"] {{
+            transform: scale(1.22) rotate(-8deg);
+        }}
+        [data-testid="stMain"] .st-key-faers_mobile_menu button[kind="primary"] {{ animation: faers-glow 3s ease-in-out infinite; }}
+        .st-key-floating_ai_trigger button {{ animation: faers-float 4.2s ease-in-out infinite; }}
+        .faers-ai-floating-label {{ animation: faers-slide-in .7s cubic-bezier(.22,.8,.3,1) .5s backwards; }}
+        [data-testid="stMainBlockContainer"] > [data-testid="stVerticalBlock"] > [data-testid="stElementContainer"] {{ animation: faers-fade .48s ease backwards; }}
+        [data-testid="stMainBlockContainer"] > [data-testid="stVerticalBlock"] > [data-testid="stElementContainer"]:nth-child(2) {{ animation-delay: .04s; }}
+        [data-testid="stMainBlockContainer"] > [data-testid="stVerticalBlock"] > [data-testid="stElementContainer"]:nth-child(3) {{ animation-delay: .08s; }}
+        [data-testid="stMainBlockContainer"] > [data-testid="stVerticalBlock"] > [data-testid="stElementContainer"]:nth-child(4) {{ animation-delay: .12s; }}
+        [data-testid="stMainBlockContainer"] > [data-testid="stVerticalBlock"] > [data-testid="stElementContainer"]:nth-child(5) {{ animation-delay: .16s; }}
+        [data-testid="stMainBlockContainer"] > [data-testid="stVerticalBlock"] > [data-testid="stElementContainer"]:nth-child(6) {{ animation-delay: .20s; }}
+        [data-testid="stMainBlockContainer"] > [data-testid="stVerticalBlock"] > [data-testid="stElementContainer"]:nth-child(n+7) {{ animation-delay: .24s; }}
+        div[role="dialog"] {{ animation: faers-pop .32s cubic-bezier(.22,1,.36,1) backwards; }}
+        [data-testid="stPopoverBody"] {{ animation: faers-pop .24s cubic-bezier(.22,1,.36,1) backwards; }}
+        [data-testid="stApp"][data-test-script-state="running"] [data-testid="stHeader"]::after {{
+            content: ""; position: absolute; left: 0; right: 0; top: 0; height: 3px; z-index: 999999;
+            background: linear-gradient(90deg, transparent, {COLORS['primary']}, {COLORS['secondary']}, transparent);
+            background-size: 200% 100%; animation: faers-bar 1.05s linear infinite;
+        }}
+        [data-testid="stProgress"] > div > div > div {{
+            background: linear-gradient(90deg, {COLORS['primary']}, {COLORS['secondary']}, {COLORS['tertiary']}) !important;
+            background-size: 200% 100% !important; animation: faers-pan 4s ease infinite;
+        }}
+        [data-baseweb="tooltip"] > div, [data-baseweb="tooltip"] {{ border-radius: 10px !important; }}
+        [role="radiogroup"] label, [role="tab"] {{ transition: background-color .22s ease, color .22s ease, transform .22s cubic-bezier(.22,1,.36,1); }}
+        [role="radiogroup"] label:hover, [role="tab"]:hover {{ transform: translateY(-1.5px); }}
+        /* Sparkline & Gradient Bar Animations */
+        .faers-spark-line {{ stroke-dasharray: 420; animation: faers-spark-draw 1.25s cubic-bezier(.22,.8,.3,1) backwards; }}
+        .faers-spark-dot {{ transform-box: fill-box; transform-origin: center; animation: faers-pulse-dot 2.4s ease-in-out infinite; }}
+        .gb-fill {{
+            position: relative; overflow: hidden;
+            transform-box: fill-box; transform-origin: {"100% 50%" if direction == "rtl" else "0% 50%"};
+            animation: faers-grow-x .75s cubic-bezier(.22,.8,.3,1) backwards;
+        }}
+        .gb-fill::after {{
+            content: ""; position: absolute; inset: 0; transform: translateX(-100%);
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,.45), transparent);
+            animation: faers-shimmer 2.8s ease-in-out infinite;
+        }}
+        /* Plotly: bars grow, lines draw, scatter nodes pop, slices fade in */
+        .faers-bar-h {{ transform-box: fill-box; transform-origin: 0% 50%; animation: faers-grow-x .72s cubic-bezier(.22,1.12,.36,1) backwards; }}
+        .faers-bar-v {{ transform-box: fill-box; transform-origin: 50% 100%; animation: faers-grow-y .72s cubic-bezier(.22,1.12,.36,1) backwards; }}
+        .faers-node-pop {{ transform-box: fill-box; transform-origin: center; animation: faers-node-in .48s cubic-bezier(.34,1.56,.64,1) backwards; }}
+        .js-plotly-plot .scatterlayer .trace .lines path.js-line {{ stroke-dasharray: 4000; animation: faers-draw 1.45s ease-out backwards; }}
+        .js-plotly-plot .scatterlayer .trace .js-fill {{ animation: faers-fade 1.25s ease backwards; }}
+        .js-plotly-plot .pielayer .slice path, .js-plotly-plot .heatmaplayer image {{ animation: faers-fade .85s ease backwards; }}
+        @keyframes faers-fade {{ from {{ opacity: 0; }} to {{ opacity: 1; }} }}
+        @keyframes faers-pop {{ from {{ opacity: 0; transform: scale(.95) translateY(8px); }} to {{ opacity: 1; transform: none; }} }}
+        @keyframes faers-node-in {{ from {{ opacity: 0; transform: scale(0); }} to {{ opacity: 1; transform: scale(1); }} }}
+        @keyframes faers-pan {{ 0% {{ background-position: 0% 50%; }} 50% {{ background-position: 100% 50%; }} 100% {{ background-position: 0% 50%; }} }}
+        @keyframes faers-glow {{ 0%, 100% {{ box-shadow: inset 0 0 0 1px rgba(255,255,255,.55), 0 4px 14px rgba(8,120,207,.42), 0 0 0 3px rgba(255,255,255,.16); }}
+                                 50% {{ box-shadow: inset 0 0 0 1px rgba(255,255,255,.68), 0 7px 24px rgba(8,120,207,.72), 0 0 0 6px rgba(255,255,255,.32); }} }}
+        @keyframes faers-float {{ 0%, 100% {{ translate: 0 0; }} 50% {{ translate: 0 -6px; }} }}
+        @keyframes faers-slide-in {{ from {{ opacity: 0; transform: translateX(18px); }} to {{ opacity: 1; transform: none; }} }}
+        @keyframes faers-bar {{ from {{ background-position: 200% 0; }} to {{ background-position: -200% 0; }} }}
+        @keyframes faers-grow-x {{ from {{ transform: scaleX(0); }} to {{ transform: scaleX(1); }} }}
+        @keyframes faers-grow-y {{ from {{ transform: scaleY(0); }} to {{ transform: scaleY(1); }} }}
+        @keyframes faers-draw {{ from {{ stroke-dashoffset: 4000; }} to {{ stroke-dashoffset: 0; }} }}
+        @keyframes faers-spark-draw {{ from {{ stroke-dashoffset: 420; }} to {{ stroke-dashoffset: 0; }} }}
+        @keyframes faers-pulse-dot {{ 0%, 100% {{ transform: scale(1); opacity: 1; }} 50% {{ transform: scale(1.35); opacity: .75; }} }}
+        @media (prefers-reduced-motion: reduce) {{
+            *, *::before, *::after {{ animation: none !important; transition-duration: .001ms !important; }}
+        }}
+        {_ANIM_OFF_CSS if not _ANIM_ON else ""}
         #MainMenu, [data-testid="stToolbar"], footer {{ visibility: hidden; }}
         [data-testid="stHeader"] {{ background: transparent !important; height: 1.1rem; }}
         /* Clean Sidebar Toggle Icon without border/highlight box */
@@ -2650,6 +3029,102 @@ components.html(
             }});
         }});
     }}
+    function animateNumbers(doc) {{
+        const reduce = window.parent.matchMedia && window.parent.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        doc.querySelectorAll('.dk-num, .ms-value, .kpi-value').forEach(function (el) {{
+            if (el.__faersAnimating) return;
+            const node = el.firstChild;
+            if (!node || node.nodeType !== 3) return;
+            const text = node.nodeValue;
+            if (el.getAttribute('data-faers-num') === text) return;
+            el.setAttribute('data-faers-num', text);
+            const m = /^([^0-9]*?)([0-9][0-9,]*(?:[.][0-9]+)?)([^0-9]*)$/.exec(text.trim());
+            if (!m || reduce) return;
+            const decimals = (m[2].split('.')[1] || '').length, grouping = m[2].indexOf(',') >= 0;
+            const target = parseFloat(m[2].replace(/,/g, ''));
+            if (!isFinite(target)) return;
+            const start = window.parent.performance.now(), dur = 800;
+            el.__faersAnimating = true;
+            function step(now) {{
+                const p = Math.min(1, (now - start) / dur), eased = 1 - Math.pow(1 - p, 3);
+                node.nodeValue = p >= 1 ? text : m[1] + (target * eased).toLocaleString('en-US', {{ minimumFractionDigits: decimals, maximumFractionDigits: decimals, useGrouping: grouping }}) + m[3];
+                if (p < 1) window.parent.requestAnimationFrame(step); else el.__faersAnimating = false;
+            }}
+            window.parent.requestAnimationFrame(step);
+        }});
+    }}
+    function animatePlots(doc) {{
+        doc.querySelectorAll('.js-plotly-plot .barlayer .trace .points path').forEach(function (p, i) {{
+            if (p.getAttribute('data-faers-anim')) return;
+            p.setAttribute('data-faers-anim', '1');
+            try {{
+                const b = p.getBBox();
+                if (!b.width || !b.height) return;
+                p.classList.add(b.width >= b.height ? 'faers-bar-h' : 'faers-bar-v');
+                p.style.animationDelay = (Math.min(i, 30) * 28) + 'ms';
+            }} catch (err) {{}}
+        }});
+        doc.querySelectorAll('.js-plotly-plot .scatterlayer .trace .points path').forEach(function (pt, i) {{
+            if (pt.getAttribute('data-faers-pt')) return;
+            pt.setAttribute('data-faers-pt', '1');
+            pt.classList.add('faers-node-pop');
+            pt.style.animationDelay = (Math.min(i, 36) * 24) + 'ms';
+        }});
+    }}
+    function ensureEnhancements() {{
+        const doc = window.parent.document;
+        if (!doc) return;
+        if (!doc.__faersEnhBound) {{
+            doc.__faersEnhBound = true;
+            doc.addEventListener('pointermove', function (e) {{
+                const card = e.target.closest && e.target.closest('.dk-card, .gb-card, .ms-cell, .wz-card, .kpi-card, .faers-u-card, [class*="st-key-drug_visual_card_"]');
+                if (!card) return;
+                const r = card.getBoundingClientRect();
+                card.style.setProperty('--mx', (e.clientX - r.left) + 'px');
+                card.style.setProperty('--my', (e.clientY - r.top) + 'px');
+            }}, {{ passive: true }});
+            doc.addEventListener('pointerdown', function (e) {{
+                const btn = e.target.closest && e.target.closest('button');
+                if (!btn || !btn.closest('[data-testid="stButton"], [data-testid="stDownloadButton"]')) return;
+                const rect = btn.getBoundingClientRect(), size = Math.max(rect.width, rect.height) * 1.45;
+                const ripple = doc.createElement('span');
+                ripple.className = 'sd-ripple faers-btn-ripple';
+                ripple.style.width = size + 'px'; ripple.style.height = size + 'px';
+                ripple.style.left = (e.clientX - rect.left - size / 2) + 'px';
+                ripple.style.top = (e.clientY - rect.top - size / 2) + 'px';
+                btn.appendChild(ripple);
+                setTimeout(function () {{ ripple.remove(); }}, 520);
+            }});
+            doc.addEventListener('keydown', function (e) {{
+                const tag = (e.target && e.target.tagName || '').toLowerCase();
+                const inInput = tag === 'input' || tag === 'textarea' || (e.target && e.target.isContentEditable);
+                if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'k' || e.key === 'K')) {{
+                    const trigger = doc.querySelector('[data-testid="stSidebar"] [data-testid="stPopover"] button');
+                    if (trigger) {{
+                        e.preventDefault(); trigger.click();
+                        setTimeout(function () {{ const input = doc.querySelector('[data-testid="stPopoverBody"] input'); if (input) input.focus(); }}, 220);
+                    }}
+                    return;
+                }}
+                if (inInput) return;
+                if (e.altKey && !e.ctrlKey && !e.metaKey) {{
+                    const m = /^Digit([1-8])$/.exec(e.code || '');
+                    if (m) {{
+                        const buttons = doc.querySelectorAll('.st-key-faers_mobile_menu button');
+                        const target = buttons[parseInt(m[1], 10) - 1];
+                        if (target) {{ e.preventDefault(); target.click(); }}
+                        return;
+                    }}
+                    if (e.key === 't' || e.key === 'T') {{
+                        const themeBtn = doc.querySelector('.st-key-quick_theme_toggle button');
+                        if (themeBtn) {{ e.preventDefault(); themeBtn.click(); }}
+                    }}
+                }}
+            }});
+        }}
+        animateNumbers(doc);
+        animatePlots(doc);
+    }}
     let repaintScheduled = false;
     function scheduleRepaint() {{
         if (repaintScheduled) return;
@@ -2660,6 +3135,7 @@ components.html(
             colorizeChips();
             colorizeSlider();
             paintTrack();
+            ensureEnhancements();
         }});
     }}
     if (window.parent.__sdObserver) {{
@@ -2674,6 +3150,7 @@ components.html(
     colorizeChips();
     colorizeSlider();
     paintTrack();
+    ensureEnhancements();
     const target = window.parent.document.body;
     if (target) {{
         window.parent.__sdObserver = new MutationObserver(function () {{
@@ -2904,6 +3381,30 @@ def render_filter_popover(prefix: str, reports: pd.DataFrame) -> pd.DataFrame:
     def _all_label(value, mapper=lambda v: str(v)):
         return L("All", "الكل") if value == DASH_ALL else mapper(value)
 
+    views = st.session_state.setdefault("saved_filter_views", {}).setdefault(prefix, {})
+    name_key, pick_key = f"{prefix}_view_name", f"{prefix}_view_pick"
+
+    def _save_view() -> None:
+        name = str(st.session_state.get(name_key, "")).strip()
+        if not name:
+            st.toast(L("Enter a name for the view first.", "أدخل اسماً للعرض أولاً."), icon="⚠️")
+            return
+        views[name] = {n: st.session_state.get(k, DASH_ALL) for n, k in keys.items()}
+        st.toast(L(f"View “{name}” saved.", f"تم حفظ العرض «{name}»."), icon="✅")
+
+    def _load_view() -> None:
+        chosen = st.session_state.get(pick_key)
+        if chosen in views:
+            for n, k in keys.items():
+                st.session_state[k] = views[chosen].get(n, DASH_ALL)
+            st.toast(L(f"View “{chosen}” loaded.", f"تم تحميل العرض «{chosen}»."), icon="📂")
+
+    def _delete_view() -> None:
+        chosen = st.session_state.pop(pick_key, None)
+        if chosen in views:
+            views.pop(chosen, None)
+            st.toast(L(f"View “{chosen}” deleted.", f"تم حذف العرض «{chosen}»."), icon="🗑️")
+
     active_n = sum(1 for _key in keys.values() if st.session_state.get(_key, DASH_ALL) != DASH_ALL)
     with st.popover(L("Filters", "عوامل التصفية") + (f" · {active_n}" if active_n else ""), use_container_width=True):
         age_opts = [DASH_ALL] + [a for a in df_faers["age_grp_cleaned"].value_counts().index.tolist() if a != "All"] if "age_grp_cleaned" in COLS else [DASH_ALL]
@@ -2919,6 +3420,13 @@ def render_filter_popover(prefix: str, reports: pd.DataFrame) -> pd.DataFrame:
         st.selectbox(L("Drug suspect role", "دور الدواء"), role_opts, key=keys["role"], format_func=lambda v: _all_label(v, tr))
         st.selectbox(L("Year", "السنة"), year_opts, key=keys["year"], format_func=lambda v: _all_label(v, str))
         st.button(L("Reset", "إعادة ضبط"), key=f"{prefix}_f_reset", on_click=_reset, use_container_width=True)
+        st.text_input(L("Save these filters as a view", "احفظ هذه العوامل كعرض"), key=name_key, placeholder=L("e.g. Women 65+, fatal", "مثال: نساء 65+، وفاة"))
+        st.button(L("Save view", "حفظ العرض"), key=f"{prefix}_view_save", on_click=_save_view, icon=":material/bookmark_add:", use_container_width=True)
+        if views:
+            st.selectbox(L("Saved views", "العروض المحفوظة"), sorted(views), key=pick_key)
+            view_load, view_delete = st.columns(2, gap="small")
+            view_load.button(L("Load", "تحميل"), key=f"{prefix}_view_load", on_click=_load_view, icon=":material/folder_open:", use_container_width=True)
+            view_delete.button(L("Delete", "حذف"), key=f"{prefix}_view_delete", on_click=_delete_view, icon=":material/delete:", use_container_width=True)
     return dashboard_filter_reports(reports, *(st.session_state.get(keys[n], DASH_ALL) for n in ("sex", "age", "sev", "role", "year")))
 
 
@@ -2934,6 +3442,20 @@ def _dashboard_metrics(sub: pd.DataFrame) -> dict:
     }
 
 
+def _dashboard_spark(base: pd.DataFrame) -> dict:
+    """Per-quarter series for each KPI (used for the mini sparklines)."""
+    out = {key: [] for key in ("reports", "drugs", "reactions", "fatal")}
+    if base is None or base.empty or "_period" not in base.columns:
+        return out
+    periods = base["_period"].astype(str)
+    valid = base["_period"].notna()
+    for period in sorted(periods[valid].unique(), key=lambda s: (s[:4], s[-1:])):
+        metrics = _dashboard_metrics(base[periods == period])
+        for key in out:
+            out[key].append(metrics[key])
+    return out
+
+
 @st.cache_data(show_spinner=False, max_entries=32)
 def dashboard_kpi_bundle(_reports: pd.DataFrame, sex, age, severity, role, year, signature):
     """KPI values for the filtered cohort plus year-over-year deltas.
@@ -2946,7 +3468,7 @@ def dashboard_kpi_bundle(_reports: pd.DataFrame, sex, age, severity, role, year,
     years = pd.to_numeric(_reports["year"], errors="coerce") if "year" in _reports.columns else None
     cur = base if year in (None, DASH_ALL) else dashboard_filter_reports(_reports, sex, age, severity, role, year)
     values = _dashboard_metrics(cur)
-    result = {"values": values, "deltas": {}, "label": "", "has_delta": False}
+    result = {"values": values, "deltas": {}, "label": "", "has_delta": False, "spark": _dashboard_spark(base)}
     if years is None or years.dropna().empty:
         return result
     ref_year = int(year) if year not in (None, DASH_ALL) else int(years.max())
@@ -2969,7 +3491,102 @@ def dashboard_kpi_bundle(_reports: pd.DataFrame, sex, age, severity, role, year,
     return result
 
 
-def render_dashboard_kpi_card(label: str, value: str, delta, vs_label: str, help_text: str = "", sub: str = "") -> None:
+@st.cache_data(show_spinner=False, max_entries=16)
+def dashboard_top_lists(_reports: pd.DataFrame, sex, age, severity, role, year, signature) -> dict:
+    """Top-N lists behind the dashboard cards, for the PDF export. `_reports` is already filtered."""
+    sub = _reports
+    out = {}
+    out["Top reactions"] = [(str(k), int(v)) for k, v in Counter(t_ for vals in sub["_reactionset"] for t_ in vals).most_common(8)]
+    out["Top drugs"] = [(str(k), int(v)) for k, v in Counter(t_ for vals in sub["_drugset"] for t_ in vals).most_common(8)]
+    if "reporter_country" in sub.columns:
+        out["Top countries"] = [(str(k), int(v)) for k, v in sub["reporter_country"].fillna("Unknown").astype(str).value_counts().head(8).items()]
+    if "outcome_severity" in sub.columns:
+        out["Outcome severity"] = [(_clean_bar_label(k), int(v)) for k, v in sub["outcome_severity"].fillna("Unknown").astype(str).value_counts().head(6).items()]
+    if "gen_indication" in sub.columns:
+        out["Therapeutic areas"] = [(str(k), int(v)) for k, v in sub["gen_indication"].dropna().astype(str).value_counts().head(8).items()]
+    return out
+
+
+def build_dashboard_pdf(filter_text: str, kpis: list, lists: dict) -> bytes:
+    """One-click English PDF summary of the dashboard (KPIs with year-over-year change plus the top-N lists)."""
+    global PDF_USE_ARABIC
+    PDF_USE_ARABIC = False
+
+    def clean(value) -> str:
+        return safe(str(value).replace("–", "-").replace("↑", "up").replace("↓", "down"))
+
+    pdf = FAERSPDF()
+    pdf.alias_nb_pages()
+    pdf.set_auto_page_break(auto=True, margin=16)
+    pdf.add_page()
+    pdf.set_y(12)
+    pdf.set_font("Helvetica", "B", 8)
+    pdf.set_text_color(2, 132, 199)
+    pdf.cell(0, 5, "FAERS SAFETY DASHBOARD SUMMARY", new_x="LMARGIN", new_y="NEXT")
+    pdf.set_font("Helvetica", "B", 16)
+    pdf.set_text_color(15, 23, 42)
+    pdf.cell(0, 9, "Safety Overview", new_x="LMARGIN", new_y="NEXT")
+    pdf.set_font("Helvetica", "", 9)
+    pdf.set_text_color(71, 85, 105)
+    pdf.multi_cell(0, 5, clean(f"Generated {datetime.date.today().isoformat()} | Filters: {filter_text}"))
+    pdf.ln(3)
+    pdf.set_font("Helvetica", "B", 10)
+    pdf.set_text_color(15, 23, 42)
+    pdf.cell(0, 7, "Key indicators", new_x="LMARGIN", new_y="NEXT")
+    pdf.set_font("Helvetica", "B", 8)
+    pdf.set_fill_color(224, 242, 254)
+    for width, header in ((52, "Indicator"), (30, "Value"), (28, "Change"), (80, "Compared period")):
+        pdf.cell(width, 7, header, border=1, fill=True)
+    pdf.ln(7)
+    pdf.set_font("Helvetica", "", 8)
+    for label, value, change, period in kpis:
+        for width, cell in ((52, label), (30, value), (28, change), (80, period)):
+            pdf.cell(width, 6, clean(cell)[:46], border=1)
+        pdf.ln(6)
+    for title, items in lists.items():
+        if not items:
+            continue
+        pdf.ln(4)
+        pdf.set_font("Helvetica", "B", 10)
+        pdf.set_text_color(15, 23, 42)
+        pdf.cell(0, 7, title, new_x="LMARGIN", new_y="NEXT")
+        top = max((count for _, count in items), default=1) or 1
+        for i, (label, count) in enumerate(items, 1):
+            y = pdf.get_y()
+            pdf.set_font("Helvetica", "", 8)
+            pdf.set_xy(12, y)
+            pdf.cell(80, 5.5, clean(f"{i}. {label}")[:48])
+            pdf.set_fill_color(37, 99, 235)
+            pdf.rect(94, y + 1, max(1.0, 80 * count / top), 3.4, "F")
+            pdf.set_xy(176, y)
+            pdf.cell(22, 5.5, f"{count:,}", align="R")
+            pdf.ln(6)
+    pdf.ln(4)
+    pdf.set_font("Helvetica", "I", 8)
+    pdf.set_text_color(71, 85, 105)
+    pdf.multi_cell(0, 4, "FAERS is a spontaneous-reporting system: counts describe submitted reports, not incidence or risk, and do not establish causation. Not medical advice.")
+    return bytes(pdf.output())
+
+
+def _spark_svg(values, color: str = "#2563EB") -> str:
+    values = [float(v) for v in (values or [])]
+    if len(values) < 2:
+        return ""
+    lo, hi = min(values), max(values)
+    span = (hi - lo) or 1.0
+    coords = [(i / (len(values) - 1) * 100.0, 22.0 - (v - lo) / span * 18.0) for i, v in enumerate(values)]
+    points = " ".join(f"{x:.1f},{y:.1f}" for x, y in coords)
+    lx, ly = coords[-1]
+    return (
+        '<svg viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true">'
+        f'<polygon points="0,24 {points} 100,24" fill="{color}" fill-opacity=".16"/>'
+        f'<polyline class="faers-spark-line" points="{points}" fill="none" stroke="{color}" stroke-width="1.8" stroke-linejoin="round" '
+        'stroke-linecap="round" vector-effect="non-scaling-stroke"/>'
+        f'<circle class="faers-spark-dot" cx="{lx:.1f}" cy="{ly:.1f}" r="2.2" fill="{color}"/></svg>'
+    )
+
+
+def render_dashboard_kpi_card(label: str, value: str, delta, vs_label: str, help_text: str = "", sub: str = "", target=None, spark=None) -> None:
     if delta is None:
         arrow, cls, delta_text = "–", "flat", "—"
     elif abs(delta) < 0.05:
@@ -2979,10 +3596,13 @@ def render_dashboard_kpi_card(label: str, value: str, delta, vs_label: str, help
     else:
         arrow, cls, delta_text = "↓", "down", f"{delta:.1f}%"
     sub_html = f'<span class="dk-sub">{html.escape(sub)}</span>' if sub else ""
+    target_attr = f' data-target="{float(target):.0f}"' if target is not None else ""
+    spark_html = f'<div class="dk-spark">{_spark_svg(spark)}</div>' if spark and len(spark) > 1 else ""
     render_html(
         f'<div class="dk-card" title="{html.escape(help_text, quote=True)}">'
         f'<div class="dk-left"><div class="dk-label">{html.escape(label)}</div>'
-        f'<div class="dk-value">{html.escape(value)}{sub_html}</div></div>'
+        f'<div class="dk-value"><span class="dk-num"{target_attr}>{html.escape(value)}</span>{sub_html}</div></div>'
+        f'{spark_html}'
         f'<div class="dk-right"><span class="dk-delta {cls}"><b>{arrow}</b> {html.escape(delta_text)}</span>'
         f'<span class="dk-vs">{html.escape(vs_label)}</span></div></div>'
     )
@@ -2998,18 +3618,37 @@ def inject_compact_ui_css() -> None:
         .ms-label {{ font-size:.64rem; font-weight:700; letter-spacing:.04em; text-transform:uppercase; color:{COLORS['text_secondary']};
             white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }}
         .ms-value {{ font-size:1.18rem; font-weight:800; color:{COLORS['text']}; font-variant-numeric:tabular-nums; white-space:nowrap; }}
+        .ms-sub {{ font-size:.60rem; color:{COLORS['text_secondary']}; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }}
+        .wz-top3 {{ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; margin:2px 0 6px; }}
+        .wz-card {{ box-sizing:border-box; min-width:0; padding:6px 11px; background:{COLORS['card']}; border:1px solid {COLORS['border']}; border-radius:10px; line-height:1.2; }}
+        .wz-card.hero {{ background:{COLORS['hero_bg']}; color:{COLORS['hero_text']}; border-color:{COLORS['primary']}; }}
+        .wz-tag {{ font-size:.60rem; font-weight:800; letter-spacing:.05em; text-transform:uppercase; opacity:.8; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }}
+        .wz-name {{ font-size:.92rem; font-weight:800; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }}
+        .wz-meta {{ font-size:.68rem; opacity:.9; }}
+        .wz-note {{ font-size:.72rem; line-height:1.3; padding:4px 10px; margin:2px 0 4px; border-left:3px solid {COLORS['warn']}; background:{hex_rgba(COLORS['warn'], 0.10)}; border-radius:8px; color:{COLORS['text']}; }}
         </style>""",
         unsafe_allow_html=True,
     )
 
 
-def render_mini_stats(items) -> None:
+def render_mini_stats(items, cols: int = 4) -> None:
+    """Dense stat strip. Items are (label, value) or (label, value, small_caption)."""
     cells = "".join(
-        f'<div class="ms-cell"><div class="ms-label" title="{html.escape(str(label), quote=True)}">{html.escape(str(label))}</div>'
-        f'<div class="ms-value">{html.escape(str(value))}</div></div>'
-        for label, value in items
+        f'<div class="ms-cell"><div class="ms-label" title="{html.escape(str(item[0]), quote=True)}">{html.escape(str(item[0]))}</div>'
+        f'<div class="ms-value">{html.escape(str(item[1]))}</div>'
+        + (f'<div class="ms-sub">{html.escape(str(item[2]))}</div>' if len(item) > 2 and item[2] else "")
+        + '</div>'
+        for item in items
     )
-    render_html(f'<div class="ms-row">{cells}</div>')
+    render_html(f'<div class="ms-row" style="grid-template-columns:repeat({int(cols)},minmax(0,1fr))">{cells}</div>')
+
+
+def open_popup(title: str, body, width: str = "large") -> None:
+    """Open `body()` in a modal pop-up window (st.dialog needs Streamlit >= 1.37)."""
+    @st.dialog(title, width=width)
+    def _dialog():
+        body()
+    _dialog()
 
 
 def inject_gradient_bars_css() -> None:
@@ -3034,6 +3673,9 @@ def inject_gradient_bars_css() -> None:
         .dk-label {{ font-size:.68rem; font-weight:700; color:{COLORS['text_secondary']}; text-transform:uppercase; letter-spacing:.04em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }}
         .dk-value {{ font-size:1.35rem; font-weight:800; line-height:1.15; color:{COLORS['text']}; font-variant-numeric:tabular-nums; white-space:nowrap; }}
         .dk-sub {{ margin-inline-start:7px; font-size:.64rem; font-weight:600; color:{COLORS['text_secondary']}; }}
+        .dk-spark {{ flex:1 1 40px; max-width:92px; height:24px; opacity:.95; }}
+        .dk-spark svg {{ width:100%; height:100%; display:block; }}
+        @media (max-width:900px) {{ .dk-spark {{ display:none; }} }}
         .dk-right {{ display:flex; flex-direction:column; align-items:flex-end; gap:2px; flex:0 0 auto; }}
         .dk-delta {{ font-size:.74rem; font-weight:800; font-variant-numeric:tabular-nums; white-space:nowrap; }}
         .dk-delta b {{ font-size:.82rem; }}
@@ -3202,9 +3844,12 @@ EARTH_HTML_TEMPLATE = r"""<!DOCTYPE html>
   #wrap { position:relative; width:100%; height:__HEIGHT__px; border-radius:13px; overflow:hidden; border:1px solid __BORDER__; box-sizing:border-box; }
   #wrap.natural { background:radial-gradient(circle at 50% 48%, #0d3b73 0%, #06182f 58%, #030b17 100%); }
   #wrap.night { background:radial-gradient(circle at 50% 48%, #0b1530 0%, #030712 70%); }
-  #wrap:before { content:""; position:absolute; inset:0; z-index:0; pointer-events:none; opacity:.62;
-    background-image:radial-gradient(1px 1px at 8% 17%,rgba(255,255,255,.9) 50%,transparent 100%),radial-gradient(1px 1px at 19% 73%,rgba(191,219,254,.7) 50%,transparent 100%),radial-gradient(1.5px 1.5px at 31% 28%,rgba(255,255,255,.8) 50%,transparent 100%),radial-gradient(1px 1px at 46% 82%,rgba(147,197,253,.65) 50%,transparent 100%),radial-gradient(1px 1px at 58% 13%,rgba(255,255,255,.8) 50%,transparent 100%),radial-gradient(1.5px 1.5px at 73% 39%,rgba(255,255,255,.65) 50%,transparent 100%),radial-gradient(1px 1px at 88% 21%,rgba(191,219,254,.8) 50%,transparent 100%),radial-gradient(1px 1px at 92% 78%,rgba(255,255,255,.7) 50%,transparent 100%);
+  @keyframes starTwinkle { 0%,100% { opacity:.48; } 50% { opacity:.92; } }
+  @keyframes hudIn { from { opacity:0; transform:translateY(8px) scale(.97); } to { opacity:1; transform:none; } }
+  #wrap:before { content:""; position:absolute; inset:0; z-index:0; pointer-events:none; animation:starTwinkle 5s ease-in-out infinite;
+    background-image:radial-gradient(1.2px 1.2px at 8% 17%,rgba(255,255,255,.95) 50%,transparent 100%),radial-gradient(1px 1px at 19% 73%,rgba(191,219,254,.8) 50%,transparent 100%),radial-gradient(1.6px 1.6px at 31% 28%,rgba(255,255,255,.85) 50%,transparent 100%),radial-gradient(1px 1px at 46% 82%,rgba(147,197,253,.75) 50%,transparent 100%),radial-gradient(1.2px 1.2px at 58% 13%,rgba(255,255,255,.85) 50%,transparent 100%),radial-gradient(1.6px 1.6px at 73% 39%,rgba(255,255,255,.75) 50%,transparent 100%),radial-gradient(1.2px 1.2px at 88% 21%,rgba(191,219,254,.85) 50%,transparent 100%),radial-gradient(1.2px 1.2px at 92% 78%,rgba(255,255,255,.8) 50%,transparent 100%);
     background-size:100% 100%; }
+  .panel, #badge, #metricControls, #pills { animation:hudIn .45s cubic-bezier(.22,1,.36,1) backwards; }
   #globeViz { position:absolute; z-index:1; top:0; left:0; right:0; bottom:0; cursor:grab; }
   #globeViz:active { cursor:grabbing; }
   .err { color:#e8f1ff; padding:24px; font-size:13px; }
@@ -3255,7 +3900,7 @@ EARTH_HTML_TEMPLATE = r"""<!DOCTYPE html>
   <div id="topPanel" class="panel"><div class="ph" id="topTitle"></div><div id="topList"></div></div>
   <div id="yearPanel" class="panel"><div class="ph" id="yearTitle"></div><div id="yearBars"></div></div>
   <div id="badge"></div>
-  <div id="metricControls"><button class="metric sel" data-metric="volume" id="mVolume"></button><button class="metric" data-metric="serious" id="mSerious"></button><button class="metric" data-metric="fatal" id="mFatal"></button></div>
+  <div id="metricControls"><button class="metric sel" data-metric="volume" id="mVolume"></button><button class="metric" data-metric="serious" id="mSerious"></button><button class="metric" data-metric="fatal" id="mFatal"></button><button class="metric sel" id="mOrbit" type="button" title="Toggle auto-rotation">⟳ Orbit</button></div>
   <div id="pills"></div>
   <div id="legend" class="panel"><div class="grad"></div><div class="lab"><span id="lgLow"></span><span id="lgHigh"></span></div></div>
   <div id="countryDetail" class="panel"><div class="country" id="detailName"></div><div class="line" id="detailBody"></div></div>
@@ -3342,7 +3987,7 @@ EARTH_HTML_TEMPLATE = r"""<!DOCTYPE html>
       .polygonLabel(({properties:p})=>{const v=stats(cur)[isoOf(p)]||{};return'<div style="background:rgba(6,18,38,.94);border:1px solid #fbbf24;border-radius:8px;padding:8px 11px;color:#e8f1ff;font-size:12px;"><b style="color:#fbbf24">'+esc(p.ADMIN)+'</b><div>'+esc(L.reports)+': <b>'+fmt(reportsOf(v))+'</b></div><div>'+esc(L.serious)+': <b>'+fmtPct(seriousPct(v))+'</b></div><div>'+esc(L.fatalMetric)+': <b>'+fmtPct(fatalPct(v))+'</b></div></div>';})
       .htmlElement(d=>{const outer=document.createElement('div');outer.className='chip-wrap';const inner=document.createElement('div');inner.className='chip';inner.innerHTML='<img src="'+esc(flagSrc(d.iso2))+'"/><span>'+esc(d.name)+'</span>';outer.appendChild(inner);outer.title=d.name+': '+fmt(d.cases)+' '+L.reports+' | '+L.serious+' '+fmtPct(d.serious)+' | '+L.fatalMetric+' '+fmtPct(d.fatal);outer.onclick=()=>{focusOn(d);showDetail(d.iso);};labelNodes.push({d,el:outer});return outer;})
       .onPolygonClick(({properties:p})=>{const iso=isoOf(p),c=P.countries[iso];if(c){showDetail(iso);focusOn({lat:c[2],lng:c[3]});}});
-    world.pointOfView({lat:24,lng:20,altitude:1.75});world.controls().autoRotate=true;world.controls().autoRotateSpeed=0.5;elem.addEventListener('mouseenter',()=>{world.controls().autoRotate=false;});elem.addEventListener('mouseleave',()=>{world.controls().autoRotate=true;});window.addEventListener('resize',()=>{if(elem.clientWidth)world.width(elem.clientWidth);});
+    let orbitEnabled=true;world.pointOfView({lat:24,lng:20,altitude:1.75});world.controls().autoRotate=true;world.controls().autoRotateSpeed=0.55;const orbitBtn=$('mOrbit');if(orbitBtn){orbitBtn.onclick=(ev)=>{ev.stopPropagation();orbitEnabled=!orbitEnabled;orbitBtn.classList.toggle('sel',orbitEnabled);world.controls().autoRotate=orbitEnabled;};}elem.addEventListener('mouseenter',()=>{world.controls().autoRotate=false;});elem.addEventListener('mouseleave',()=>{world.controls().autoRotate=orbitEnabled;});window.addEventListener('resize',()=>{if(elem.clientWidth)world.width(elem.clientWidth);});
     updateGlobe();loadGeo().then(features=>{if(features.length){geoFeatures=features;world.polygonsData(features);updateGlobe();}});
     const tick=()=>{if(world){updateLabelVisibility();requestAnimationFrame(tick);}};requestAnimationFrame(tick);
   }
@@ -5478,38 +6123,40 @@ rng_str = ""
 if META.get("period_range"):
     rng_str = f" &middot; <b>{META['period_range'][0]} – {META['period_range'][1]}</b>"
 
-render_html(
-    f'<div class="top-bar">'
-    f'<div class="brand-left">'
-    f'<img src="data:image/png;base64,{_logo_b64}" class="brand-logo" />'
-    f'<div><h1 class="dash-title">{html.escape(active_title)}</h1>'
-    f'<div class="sub-header">{html.escape(active_sub)} &nbsp;&middot;&nbsp; '
-    f'Rows: <b>{META.get("n_rows", 0):,}</b> &nbsp;&middot;&nbsp; '
-    f'Unique Reports: <b>{META.get("n_reports", 0):,}</b> &nbsp;&middot;&nbsp; '
-    f'Drugs: <b>{len(drugs_all):,}</b>{rng_str}</div></div></div>'
-    f'<div class="demo-pill">{html.escape(str(source_lbl))}</div>'
-    f"</div>"
-)
+if not st.session_state.get("focus_mode", False):
+    render_html(
+        f'<div class="top-bar">'
+        f'<div class="brand-left">'
+        f'<img src="data:image/png;base64,{_logo_b64}" class="brand-logo" />'
+        f'<div><h1 class="dash-title">{html.escape(active_title)}</h1>'
+        f'<div class="sub-header">{html.escape(active_sub)} &nbsp;&middot;&nbsp; '
+        f'Rows: <b>{META.get("n_rows", 0):,}</b> &nbsp;&middot;&nbsp; '
+        f'Unique Reports: <b>{META.get("n_reports", 0):,}</b> &nbsp;&middot;&nbsp; '
+        f'Drugs: <b>{len(drugs_all):,}</b>{rng_str}</div></div></div>'
+        f'<div class="demo-pill">{html.escape(str(source_lbl))}</div>'
+        f"</div>"
+    )
 
 if df_faers.empty:
     render_status_card(T("no_file"), title=T("empty_dataset_title"), icon="▤", tone="warning")
 elif not data_ok:
     render_status_card(T("missing_cols", c=", ".join(META.get("missing", []))), title=T("empty_dataset_title"), icon="!", tone="risk")
 else:
-    with st.expander(T("about_title"), expanded=False):
-        rng = f" ({META['period_range'][0]} – {META['period_range'][1]})" if META.get("period_range") else ""
-        render_html(
-            f'<div style="font-size:0.84rem;line-height:1.5;color:{COLORS["text_secondary"]};">'
-            + T(
-                "about_body",
-                n=f"{META['n_rows']:,}",
-                raw=f"{META['n_raw']:,}",
-                d=f"{len(drugs_all):,}",
-                p=f"{META['n_reports']:,}",
-                rng=rng,
+    if not st.session_state.get("focus_mode", False):
+        with st.expander(T("about_title"), expanded=False):
+            rng = f" ({META['period_range'][0]} – {META['period_range'][1]})" if META.get("period_range") else ""
+            render_html(
+                f'<div style="font-size:0.84rem;line-height:1.5;color:{COLORS["text_secondary"]};">'
+                + T(
+                    "about_body",
+                    n=f"{META['n_rows']:,}",
+                    raw=f"{META['n_raw']:,}",
+                    d=f"{len(drugs_all):,}",
+                    p=f"{META['n_reports']:,}",
+                    rng=rng,
+                )
+                + "</div>"
             )
-            + "</div>"
-        )
 
     inject_responsive_css(st)
     install_plotly_theme()
@@ -5517,7 +6164,7 @@ else:
 
     # Executive Safety Dashboard: compact KPI row + two synchronized subviews.
     def _render_safety_dashboard_core(reports: pd.DataFrame) -> None:
-        dashboard_title_col, dashboard_switch_col, dashboard_filter_col = st.columns([1.0, 1.55, 0.65], gap="small")
+        dashboard_title_col, dashboard_switch_col, dashboard_filter_col, dashboard_pdf_col = st.columns([0.9, 1.4, 0.62, 0.48], gap="small")
         with dashboard_title_col:
             st.markdown(f'<div class="dashboard-inline-title">{html.escape(L("FAERS Safety Overview", "نظرة عامة على سلامة الأدوية"))}</div>', unsafe_allow_html=True)
         with dashboard_switch_col:
@@ -5573,7 +6220,7 @@ else:
             ]
             for column, (key, label, value, help_text, sub) in zip(kpi_columns, kpi_defs):
                 with column:
-                    render_dashboard_kpi_card(label, value, kd.get(key), vs_text, help_text, sub)
+                    render_dashboard_kpi_card(label, value, kd.get(key), vs_text, help_text, sub, target=kv.get(key), spark=kpi_bundle.get("spark", {}).get(key))
 
         # Charts below follow the same filters; the quarterly trend ignores the Year filter so it still shows the full timeline.
         trend_reports = dashboard_filter_reports(reports, f_sex, f_age, f_sev, f_role)
@@ -5584,6 +6231,25 @@ else:
                 title=L("No matching reports", "لا توجد تقارير مطابقة"), icon="◎", tone="warning",
             )
             return
+
+        _active_filters = [
+            f"{name}: {st.session_state.get(key)}" for name, key in
+            (("Gender", "dash_f_sex"), ("Age group", "dash_f_age"), ("Outcome severity", "dash_f_sev"), ("Suspect role", "dash_f_role"), ("Year", "dash_f_year"))
+            if st.session_state.get(key, DASH_ALL) != DASH_ALL
+        ]
+        _kpi_rows = [
+            ("Unique reports", f"{kv['reports']:,}", "n/a" if kd.get("reports") is None else f"{kd['reports']:+.1f}%", vs_text),
+            ("Distinct drugs", f"{kv['drugs']:,}", "n/a" if kd.get("drugs") is None else f"{kd['drugs']:+.1f}%", vs_text),
+            ("Distinct reactions", f"{kv['reactions']:,}", "n/a" if kd.get("reactions") is None else f"{kd['reactions']:+.1f}%", vs_text),
+            ("Fatal reports", f"{kv['fatal']:,} ({kv['fatal_pct']:.1f}%)", "n/a" if kd.get("fatal") is None else f"{kd['fatal']:+.1f}%", vs_text),
+        ]
+        with dashboard_pdf_col:
+            st.download_button(
+                "⇩ PDF",
+                data=build_dashboard_pdf(", ".join(_active_filters) or "none", _kpi_rows, dashboard_top_lists(reports, f_sex, f_age, f_sev, f_role, f_year, (N_TOTAL, len(reports)))),
+                file_name="FAERS_Safety_Dashboard.pdf", mime="application/pdf", key="dash_pdf_btn", use_container_width=True,
+                help=L("Download a one-page PDF summary of the dashboard with the current filters", "نزّل ملخصاً بصيغة PDF للوحة مع عوامل التصفية الحالية"),
+            )
 
         if dashboard_view == "earth":
             earth_payload = cached_earth_payload(df_faers, (N_TOTAL, META.get("n_raw"), tuple(sorted(COLS))))
@@ -5749,6 +6415,7 @@ else:
                         render_html('<div style="height:24px;"></div>')
                         st.button(
                             T("quick_btn"),
+                            icon=":material/bolt:",
                             type="primary",
                             disabled=qd is None,
                             on_click=quick_go,
@@ -5787,6 +6454,7 @@ else:
                 )
                 st.button(
                     T("analyze"),
+                    icon=":material/analytics:",
                     type="primary",
                     disabled=selected_d is None,
                     on_click=choose,
@@ -5802,48 +6470,46 @@ else:
                     callout(T("no_drug"), "warn")
                     st.button(T("go_drug"), type="primary", on_click=jump_to_step, args=(6,))
                 else:
-                    render_html(
-                        f'<div class="chart-title" style="font-size:1.15rem;margin-top:4px;">'
-                        f'<span>{html.escape(T("q7"))} &mdash; <b style="color:{COLORS["primary"]};">{html.escape(drug)}</b></span>'
-                        f'<span class="kpi-delta">{html.escape(ACTIVE_THEME_NAME)}</span></div>'
-                    )
-                    render_drug_visual(
-                        drug, df_faers, ANALYTIC_REPORTS, DRUG_COL, L,
-                        translate=T, key_prefix="wizard_selected_drug",
-                    )
+                    inject_compact_ui_css()
+                    hdr_title, hdr_visual, hdr_refine, hdr_notes = st.columns([2.3, 0.9, 0.9, 0.9], gap="small", vertical_alignment="center")
+                    with hdr_title:
+                        render_html(
+                            f'<div class="chart-title" style="font-size:1rem;margin:0;">'
+                            f'<span>{html.escape(T("q7"))} &mdash; <b style="color:{COLORS["primary"]};">{html.escape(drug)}</b></span></div>'
+                        )
 
-                    # Refine Cohort Expander
-                    with st.expander(T("refine"), expanded=False):
-                        r1, r2 = st.columns(2)
-                        if "reporter_country" in COLS:
-                            r1.multiselect(
-                                T("rf_country"),
-                                drug_df["reporter_country"].value_counts().index.tolist()[:40],
-                                key="rf_country",
-                            )
-                        if "gen_indication" in COLS:
-                            r2.multiselect(
-                                T("rf_area"),
-                                drug_df["gen_indication"].value_counts().index.tolist(),
-                                key="rf_area",
-                            )
-                        if "reporter_occupation" in COLS:
-                            r1.multiselect(
-                                T("rf_occ"),
-                                drug_df["reporter_occupation"].value_counts().index.tolist(),
-                                format_func=tr,
-                                key="rf_occ",
-                            )
-                        if "dose_form" in COLS:
-                            r2.multiselect(
-                                T("rf_form"),
-                                drug_df["dose_form"].value_counts().index.tolist(),
-                                key="rf_form",
-                            )
-                        if "year" in COLS and drug_df["year"].nunique() > 1:
-                            ymin, ymax = int(drug_df["year"].min()), int(drug_df["year"].max())
-                            st.slider(T("rf_years"), ymin, ymax, (ymin, ymax), key="rf_years")
-                            render_slider_ruler(ymin, ymax)
+                    with hdr_refine:
+                        with st.popover(T("refine"), icon=":material/tune:", use_container_width=True):
+                            r1, r2 = st.columns(2)
+                            if "reporter_country" in COLS:
+                                r1.multiselect(
+                                    T("rf_country"),
+                                    drug_df["reporter_country"].value_counts().index.tolist()[:40],
+                                    key="rf_country",
+                                )
+                            if "gen_indication" in COLS:
+                                r2.multiselect(
+                                    T("rf_area"),
+                                    drug_df["gen_indication"].value_counts().index.tolist(),
+                                    key="rf_area",
+                                )
+                            if "reporter_occupation" in COLS:
+                                r1.multiselect(
+                                    T("rf_occ"),
+                                    drug_df["reporter_occupation"].value_counts().index.tolist(),
+                                    format_func=tr,
+                                    key="rf_occ",
+                                )
+                            if "dose_form" in COLS:
+                                r2.multiselect(
+                                    T("rf_form"),
+                                    drug_df["dose_form"].value_counts().index.tolist(),
+                                    key="rf_form",
+                                )
+                            if "year" in COLS and drug_df["year"].nunique() > 1:
+                                ymin, ymax = int(drug_df["year"].min()), int(drug_df["year"].max())
+                                st.slider(T("rf_years"), ymin, ymax, (ymin, ymax), key="rf_years")
+                                render_slider_ruler(ymin, ymax)
 
                     with status_progress(
                         T("loading_analysis_body"), T("loading_analysis_title"), icon="◌", tone="info",
@@ -5880,489 +6546,401 @@ else:
                     except Exception:
                         pass
 
-                    if fallback:
-                        callout(T("fallback_warn"), "warn")
-                    else:
-                        callout(T("matched_info", n=f"{n:,}", t=f"{len(drug_df):,}"), "info")
-                        if n < MIN_REPORTS:
-                            callout(T("low_conf", n=n, m=MIN_REPORTS), "warn")
-                    callout(T("caveat"), "info")
+                    def _chart_title(text_):
+                        render_html(f'<div class="chart-title"><span>{html.escape(text_)}</span></div>')
 
-                    # 6-Card KPI Strip (from app.py)
-                    render_kpi_strip(
-                        [
-                            (T("kpi_matched"), f"{n:,}", f"of {len(drug_df):,} Drug Reports", False),
-                            (T("kpi_fatal"), f"{fatal_pct:.1f}%", f"{int((filtered['outcome_severity'] == 'fatal').sum()):,} Reports", fatal_pct >= 15.0),
-                            (T("kpi_severe"), f"{severe_pct:.1f}%", f"{int((filtered['outcome_severity'] == 'severe').sum()):,} Reports", False),
-                            (T("kpi_hosp"), f"{hosp_pct:.1f}%", "Hospitalization (HO)", False),
-                            (T("kpi_med_age"), f"{med_age_val:.0f} yrs" if med_age_val is not None else "N/A", "Cohort Median", False),
-                            (T("kpi_reactions"), f"{len(counts):,}", f"{len(flagged)} Signals Flagged", False),
-                        ]
-                    )
+                    def _fatal_n(frame_):
+                        return int((frame_["outcome_severity"] == "fatal").sum())
 
-                    # Top 3 Adverse Event Cards using app.py's Hero Card + Dark Panel Cards
+                    with hdr_visual:
+                        if st.button(L("3D Drug Visual", "تصور ثلاثي الأبعاد للدواء"), key="wiz_open_visual", icon=":material/view_in_ar:", use_container_width=True):
+                            open_popup(
+                                L("3D Drug Visual", "تصور ثلاثي الأبعاد للدواء") + f": {drug}",
+                                lambda: render_drug_visual(drug, df_faers, ANALYTIC_REPORTS, DRUG_COL, L, translate=T, key_prefix="wizard_dialog"),
+                            )
+                    with hdr_notes:
+                        with st.popover(L("Notes", "ملاحظات"), icon=":material/info:", use_container_width=True):
+                            if fallback:
+                                callout(T("fallback_warn"), "warn")
+                            else:
+                                callout(T("matched_info", n=f"{n:,}", t=f"{len(drug_df):,}"), "info")
+                                if n < MIN_REPORTS:
+                                    callout(T("low_conf", n=n, m=MIN_REPORTS), "warn")
+                            callout(T("caveat"), "info")
+                    if fallback or n < MIN_REPORTS:
+                        render_html(f'<div class="wz-note">{T("fallback_warn") if fallback else T("low_conf", n=n, m=MIN_REPORTS)}</div>')
+
+                    render_mini_stats([
+                        (T("kpi_matched"), f"{n:,}", f"of {len(drug_df):,} drug reports"),
+                        (T("kpi_fatal"), f"{fatal_pct:.1f}%", f"{_fatal_n(filtered):,} reports"),
+                        (T("kpi_severe"), f"{severe_pct:.1f}%", f"{int((filtered['outcome_severity'] == 'severe').sum()):,} reports"),
+                        (T("kpi_hosp"), f"{hosp_pct:.1f}%", "Hospitalization (HO)"),
+                        (T("kpi_med_age"), f"{med_age_val:.0f} yrs" if med_age_val is not None else "N/A", "cohort median"),
+                        (T("kpi_reactions"), f"{len(counts):,}", f"{len(flagged)} signals flagged"),
+                    ], cols=6)
+
                     if top_effects:
-                        h_col1, h_col2 = st.columns([1.15, 1.35], gap="medium")
-                        eff0, cnt0 = top_effects[0]
-                        pc0 = cnt0 / max(n, 1) * 100.0
-                        with h_col1:
-                            render_html(
-                                f"""
-                                <div class="lime-hero-card">
-                                    <div>
-                                        <div class="lime-pill-dark">{html.escape(T("primary"))}</div>
-                                        <div class="lime-hero-text">
-                                            <b>{html.escape(eff0)}</b> is reported in <span class="lime-hero-highlight">{pc0:.1f}%</span> of matching reports for <b>{html.escape(drug)}</b>.
-                                        </div>
-                                        <div class="lime-sub-grid">
-                                            <div class="lime-sub-box">
-                                                <div style="font-size:0.68rem;opacity:0.85;font-weight:700;">REPORT COUNT</div>
-                                                <div style="font-size:1.05rem;font-weight:900;">{cnt0:,} {html.escape(T("cases"))}</div>
-                                            </div>
-                                            <div class="lime-sub-box">
-                                                <div style="font-size:0.68rem;opacity:0.85;font-weight:700;">ORGAN SYSTEM</div>
-                                                <div style="font-size:0.95rem;font-weight:900;">{html.escape(group_label(classify(eff0)))}</div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                                """
+                        top3_tags = [T("primary"), T("secondary"), T("addon")]
+                        top3_html = ""
+                        for i_, (eff_, cnt_) in enumerate(top_effects[:3]):
+                            top3_html += (
+                                f'<div class="wz-card{" hero" if i_ == 0 else ""}">'
+                                f'<div class="wz-tag">{html.escape(top3_tags[i_])} &middot; {html.escape(group_label(classify(eff_)))}</div>'
+                                f'<div class="wz-name" title="{html.escape(eff_, quote=True)}">{html.escape(eff_)}</div>'
+                                f'<div class="wz-meta"><b>{cnt_ / max(n, 1) * 100:.1f}%</b> &middot; {cnt_:,} {html.escape(T("cases"))}</div></div>'
                             )
-                        with h_col2:
-                            runner_html = []
-                            labels_rest = [T("secondary"), T("addon")]
-                            for idx_r, (eff_r, cnt_r) in enumerate(top_effects[1:3]):
-                                pc_r = cnt_r / max(n, 1) * 100.0
-                                runner_html.append(
-                                    f'<div class="ledger-item">'
-                                    f'<div><div class="ledger-title">{html.escape(labels_rest[idx_r])} &middot; {html.escape(group_label(classify(eff_r)))}</div>'
-                                    f'<div class="ledger-val">{html.escape(eff_r)}</div></div>'
-                                    f'<div style="text-align:end;"><span class="kpi-delta">{cnt_r:,} {html.escape(T("cases"))} ({pc_r:.1f}%)</span></div>'
-                                    f"</div>"
-                                )
-                            if not runner_html:
-                                runner_html.append(f'<div class="ledger-item"><div class="ledger-val">—</div></div>')
-                            render_html(
-                                f'<div class="dark-panel-card" style="min-height:155px;display:flex;flex-direction:column;justify-content:center;">'
-                                + "".join(runner_html)
-                                + "</div>"
-                            )
+                        render_html(f'<div class="wz-top3">{top3_html}</div>')
 
-                    render_html('<div style="height:8px;"></div>')
                     _wizard_subtabs = [
                         ("reactions", T("st_reactions")), ("signals", T("st_signals")),
                         ("patients", T("st_patients")), ("clinical", T("st_clinical")),
                         ("report", T("st_report")),
                     ]
-                    _wizard_subtab = st.selectbox(
+                    _wizard_subtab = st.radio(
                         "نتائج التحليل" if lang == "العربية" else "Result section",
                         options=[x[0] for x in _wizard_subtabs],
                         format_func=lambda key: next(label for item_key, label in _wizard_subtabs if item_key == key),
-                        key="wizard_result_section",
+                        key="wizard_result_section", horizontal=True, label_visibility="collapsed",
                     )
 
-                    # ---------- SUB-TAB 1: REACTIONS ----------
+                    # ---------- shared pop-up bodies ----------
+                    top30 = counts.most_common(30)
+
+                    def _signals_table_view(frame_):
+                        sh = frame_.copy()
+                        sh["ROR (95% CI)"] = sh.apply(lambda r: f"{r['ror']} ({r['ror_lo']}–{r['ror_hi']})", axis=1)
+                        sh[T("col_signal")] = sh["signal"].map({True: T("sig_flagged"), False: T("sig_none")})
+                        sh = sh.rename(columns={"reaction": T("reaction"), "reports": T("case_count"), "prr": "PRR", "chi2": "Chi-Square"})
+                        return sh[[T("reaction"), T("case_count"), "PRR", "ROR (95% CI)", "Chi-Square", T("col_signal")]]
+
+                    # ---------- SECTION 1: REACTIONS ----------
                     if _wizard_subtab == "reactions":
-                        rc1, rc2 = st.columns(2, gap="large")
+                        rc1, rc2 = st.columns(2, gap="small")
                         with rc1:
-                            render_html(f'<div class="chart-title"><span>{html.escape(T("specs_title"))}</span></div>')
+                            _chart_title(T("specs_title"))
                             if top_effects:
-                                show(hbar(top_effects, "", T("reaction"), T("case_count"), height=285))
+                                show(hbar(top_effects[:8], "", T("reaction"), T("case_count"), height=205))
                         with rc2:
-                            render_html(f'<div class="chart-title"><span>{html.escape(T("groups_title"))}</span></div>')
+                            _chart_title(T("groups_title"))
                             if group_counts:
-                                show(
-                                    hbar(
-                                        [(group_label(g), c) for g, c in group_counts.most_common()],
-                                        "",
-                                        T("organ_system"),
-                                        T("case_count"),
-                                        height=285,
-                                    )
-                                )
+                                show(hbar([(group_label(g), c) for g, c in group_counts.most_common(8)], "", T("organ_system"), T("case_count"), height=205))
 
-                        top30 = counts.most_common(30)
-                        react_tbl = pd.DataFrame(
-                            [
-                                (t_, f"{c_:,}", f"{c_ / max(n, 1) * 100:.1f}%", group_label(classify(t_)))
-                                for t_, c_ in top30
-                            ],
-                            columns=[T("reaction"), T("case_count"), T("pct_reports"), T("organ_system")],
-                        )
-                        render_themed_table(react_tbl, height=270)
+                        def _reaction_table_body():
+                            react_tbl = pd.DataFrame(
+                                [(t_, f"{c_:,}", f"{c_ / max(n, 1) * 100:.1f}%", group_label(classify(t_))) for t_, c_ in top30],
+                                columns=[T("reaction"), T("case_count"), T("pct_reports"), T("organ_system")],
+                            )
+                            render_themed_table(react_tbl, height=470)
 
-                        render_html(f'<div class="chart-title" style="margin-top:12px;"><span>{html.escape(T("drill_title"))}</span></div>')
-                        pick = st.selectbox(T("drill_pick"), [e for e, _ in top30], index=None, key="drill_pick")
-                        if pick:
+                        def _drill_body():
+                            pick = st.selectbox(T("drill_pick"), [e for e, _ in top30], index=None, key="drill_pick")
+                            if not pick:
+                                return
                             sub_r = filtered[filtered["_se"].apply(lambda l: pick in l)]
                             ma = median_age(sub_r)
-                            render_kpi_strip(
-                                [
-                                    (T("drill_reports"), f"{len(sub_r):,}", f"{len(sub_r) / max(n, 1) * 100:.1f}% of Cohort", False),
-                                    (T("drill_fatal"), f"{pct(sub_r['outcome_severity'] == 'fatal'):.1f}%", "Fatal Outcome", False),
-                                    (T("drill_hosp"), f"{pct_outcome(sub_r, 'HO'):.1f}%", "Hospitalization", False),
-                                    (T("drill_age"), f"{ma:.0f} yrs" if ma is not None else "N/A", "Median Patient Age", False),
-                                ]
-                            )
+                            render_mini_stats([
+                                (T("drill_reports"), f"{len(sub_r):,}", f"{len(sub_r) / max(n, 1) * 100:.1f}% of cohort"),
+                                (T("drill_fatal"), f"{pct(sub_r['outcome_severity'] == 'fatal'):.1f}%", "fatal outcome"),
+                                (T("drill_hosp"), f"{pct_outcome(sub_r, 'HO'):.1f}%", "hospitalization"),
+                                (T("drill_age"), f"{ma:.0f} yrs" if ma is not None else "N/A", "median patient age"),
+                            ])
                             co = Counter(chain.from_iterable(sub_r["_se"]))
                             co.pop(pick, None)
                             if co:
-                                render_html(f'<div class="chart-title"><span>{html.escape(T("drill_co"))}</span></div>')
-                                show(hbar(co.most_common(8), "", T("reaction"), T("case_count"), height=250))
+                                _chart_title(T("drill_co"))
+                                show(hbar(co.most_common(8), "", T("reaction"), T("case_count"), height=235))
 
-                    # ---------- SUB-TAB 2: SIGNALS ----------
+                        rb1, rb2, _rb_gap = st.columns([1, 1, 1.4], gap="small")
+                        with rb1:
+                            if st.button(L("Reaction table (top 30)", "جدول التفاعلات (أعلى 30)"), key="wiz_open_reaction_table", icon=":material/table_rows:", use_container_width=True):
+                                open_popup(T("specs_title"), _reaction_table_body)
+                        with rb2:
+                            if st.button(T("drill_title"), key="wiz_open_drill", icon=":material/zoom_in:", use_container_width=True):
+                                open_popup(T("drill_title"), _drill_body)
+
+                    # ---------- SECTION 2: SIGNALS ----------
                     if _wizard_subtab == "signals":
-                        render_html(f'<div class="chart-title"><span>{html.escape(T("signals_title"))}</span></div>')
-                        st.caption(T("signals_help"))
+                        _chart_title(T("signals_title"))
                         if sig_df.empty:
                             st.caption("—")
                         else:
-                            sh = sig_df.copy()
-                            sh["ROR (95% CI)"] = sh.apply(lambda r: f"{r['ror']} ({r['ror_lo']}–{r['ror_hi']})", axis=1)
-                            sh[T("col_signal")] = sh["signal"].map({True: T("sig_flagged"), False: T("sig_none")})
-                            sh = sh.rename(
-                                columns={
-                                    "reaction": T("reaction"),
-                                    "reports": T("case_count"),
-                                    "prr": "PRR",
-                                    "chi2": "Chi-Square",
-                                }
-                            )
-                            render_themed_table(
-                                sh[[T("reaction"), T("case_count"), "PRR", "ROR (95% CI)", "Chi-Square", T("col_signal")]],
-                                height=340,
-                            )
+                            st.caption(L("Top 6 by report count. Open the full table for every signal and the method note.", "أعلى 6 حسب عدد التقارير. افتح الجدول الكامل لكل الإشارات وملاحظة المنهجية."))
+                            render_themed_table(_signals_table_view(sig_df).head(6), height=215)
 
-                        if "gen_indication" in COLS:
-                            indication_options = sorted(drug_df["gen_indication"].dropna().astype(str).unique().tolist())
-                            if indication_options:
-                                render_html('<div class="chart-title"><span>Indication-Stratified Signal Check</span></div>')
-                                indication_pick = st.selectbox(
-                                    "Compare this drug only against reports in the same therapeutic area",
-                                    ["Overall comparator"] + indication_options,
-                                    key="indication_signal_scope",
-                                )
-                                if indication_pick != "Overall comparator":
-                                    scoped_sig = signal_table(drug, DRUG_COL, indication_pick)
-                                    callout("This restricts the reference population to the same recorded therapeutic-area category. It is a sensitivity analysis, not a validated causal adjustment; indication may be missing, imputed, or coarsely classified.", "warn")
-                                    if scoped_sig.empty:
-                                        st.caption("Insufficient records in this indication stratum to calculate signals.")
-                                    else:
-                                        view = scoped_sig.copy()
-                                        view["ROR (95% CI)"] = view.apply(lambda r: f"{r['ror']} ({r['ror_lo']}–{r['ror_hi']})", axis=1)
-                                        view["Signal"] = view["signal"].map({True: T("sig_flagged"), False: T("sig_none")})
-                                        render_themed_table(view[["reaction", "reports", "prr", "ROR (95% CI)", "q_value", "ic025", "chi2", "Signal"]].rename(columns={"reaction": T("reaction"), "reports": T("case_count"), "prr": "PRR", "q_value": "BH q-value", "ic025": "Approx. IC025", "chi2": "Chi-Square"}), height=320)
+                        def _full_signals_body():
+                            st.caption(T("signals_help"))
+                            if sig_df.empty:
+                                st.caption("—")
+                            else:
+                                render_themed_table(_signals_table_view(sig_df), height=470)
 
-                    # ---------- SUB-TAB 3: PATIENTS ----------
+                        def _indication_body():
+                            indication_options = sorted(drug_df["gen_indication"].dropna().astype(str).unique().tolist()) if "gen_indication" in COLS else []
+                            if not indication_options:
+                                st.caption("—")
+                                return
+                            indication_pick = st.selectbox(
+                                "Compare this drug only against reports in the same therapeutic area",
+                                ["Overall comparator"] + indication_options, key="indication_signal_scope",
+                            )
+                            if indication_pick == "Overall comparator":
+                                return
+                            scoped_sig = signal_table(drug, DRUG_COL, indication_pick)
+                            callout("This restricts the reference population to the same recorded therapeutic-area category. It is a sensitivity analysis, not a validated causal adjustment; indication may be missing, imputed, or coarsely classified.", "warn")
+                            if scoped_sig.empty:
+                                st.caption("Insufficient records in this indication stratum to calculate signals.")
+                            else:
+                                view = scoped_sig.copy()
+                                view["ROR (95% CI)"] = view.apply(lambda r: f"{r['ror']} ({r['ror_lo']}–{r['ror_hi']})", axis=1)
+                                view["Signal"] = view["signal"].map({True: T("sig_flagged"), False: T("sig_none")})
+                                render_themed_table(view[["reaction", "reports", "prr", "ROR (95% CI)", "q_value", "ic025", "chi2", "Signal"]].rename(columns={"reaction": T("reaction"), "reports": T("case_count"), "prr": "PRR", "q_value": "BH q-value", "ic025": "Approx. IC025", "chi2": "Chi-Square"}), height=360)
+
+                        sb1, sb2, _sb_gap = st.columns([1, 1, 1.4], gap="small")
+                        with sb1:
+                            if st.button(L("Full signals table", "جدول الإشارات الكامل"), key="wiz_open_signals_full", icon=":material/table_chart:", use_container_width=True):
+                                open_popup(T("signals_title"), _full_signals_body)
+                        with sb2:
+                            if "gen_indication" in COLS and st.button(L("Indication-stratified check", "فحص طبقي حسب الاستطباب"), key="wiz_open_signals_indication", icon=":material/rule:", use_container_width=True):
+                                open_popup(L("Indication-Stratified Signal Check", "فحص الإشارات الطبقي حسب الاستطباب"), _indication_body)
+
+                    # ---------- SECTION 3: PATIENTS ----------
                     if _wizard_subtab == "patients":
-                        callout(T("pat_note"), "info")
-                        p1, p2 = st.columns(2, gap="large")
-                        if "age_cleaned" in COLS:
-                            ages_s = pd.to_numeric(filtered["age_cleaned"], errors="coerce").dropna()
-                            with p1:
-                                render_html(f'<div class="chart-title"><span>{html.escape(T("chart_age"))}</span></div>')
-                                fig_age = px.histogram(
-                                    ages_s[(ages_s >= 0) & (ages_s <= 110)],
-                                    nbins=22,
-                                    labels={"value": "Age (Years)", "count": T("case_count")},
-                                    color_discrete_sequence=[COLORS["primary"]],
-                                )
-                                show(fig_age, height=275)
-                        with p2:
-                            render_donut_with_legend(
-                                filtered["sex"].fillna("UNK").map(tr).value_counts().items(),
-                                T("chart_sex"),
-                                height=275,
-                                center_label=T("case_count"),
-                            )
-
-                        p3, p4 = st.columns(2, gap="large")
-                        with p3:
-                            render_donut_with_legend(
-                                filtered["outcome_severity"].fillna("n/a").map(tr).value_counts().items(),
-                                T("chart_sev"),
-                                height=275,
-                                center_label=T("case_count"),
-                            )
-                        with p4:
-                            render_html(f'<div class="chart-title"><span>{html.escape(T("chart_outcomes"))}</span></div>')
+                        pc1, pc2 = st.columns(2, gap="small")
+                        with pc1:
+                            if "age_cleaned" in COLS:
+                                ages_s = pd.to_numeric(filtered["age_cleaned"], errors="coerce").dropna()
+                                _chart_title(T("chart_age"))
+                                fig_age = px.histogram(ages_s[(ages_s >= 0) & (ages_s <= 110)], nbins=22, labels={"value": "Age (Years)", "count": T("case_count")}, color_discrete_sequence=[COLORS["primary"]])
+                                show(fig_age, height=215)
+                        with pc2:
+                            _chart_title(T("chart_outcomes"))
                             if outcomes_items:
-                                show(hbar(outcomes_items, "", "", T("case_count"), height=275))
+                                show(hbar(outcomes_items, "", "", T("case_count"), height=215))
 
-                        p5, p6 = st.columns(2, gap="large")
-                        if "reporter_country" in COLS:
-                            with p5:
-                                render_html(f'<div class="chart-title"><span>{html.escape(T("chart_countries"))}</span></div>')
-                                show(
-                                    hbar(
-                                        filtered["reporter_country"].value_counts().head(10).items(),
-                                        "",
-                                        "",
-                                        T("case_count"),
-                                        show_country_flags=True,
-                                        height=285,
-                                    )
-                                )
-                        if "reporter_occupation" in COLS:
-                            with p6:
-                                render_donut_with_legend(
-                                    filtered["reporter_occupation"].dropna().map(tr).value_counts().items(),
-                                    T("chart_occ"),
-                                    height=285,
-                                    center_label=T("case_count"),
-                                )
+                        def _patient_overview_body():
+                            callout(T("pat_note"), "info")
+                            a_, b_ = st.columns(2, gap="medium")
+                            with a_:
+                                render_donut_with_legend(filtered["sex"].fillna("UNK").map(tr).value_counts().items(), T("chart_sex"), height=215, center_label=T("case_count"))
+                            with b_:
+                                render_donut_with_legend(filtered["outcome_severity"].fillna("n/a").map(tr).value_counts().items(), T("chart_sev"), height=215, center_label=T("case_count"))
+                            c_, d_ = st.columns(2, gap="medium")
+                            if "reporter_country" in COLS:
+                                with c_:
+                                    _chart_title(T("chart_countries"))
+                                    show(hbar(filtered["reporter_country"].value_counts().head(10).items(), "", "", T("case_count"), show_country_flags=True, height=235))
+                            if "reporter_occupation" in COLS:
+                                with d_:
+                                    render_donut_with_legend(filtered["reporter_occupation"].dropna().map(tr).value_counts().items(), T("chart_occ"), height=235, center_label=T("case_count"))
 
-                    # Age × sex stratification: report counts and fatal share.
-                    if {"age_grp_cleaned", "sex", "outcome_severity"}.issubset(filtered.columns):
-                        render_html('<div class="chart-title"><span>Age × Sex Subgroup Stratification</span></div>')
-                        cohort_demo = filtered.copy()
-                        cohort_demo["sex_label"] = cohort_demo["sex"].map({"F": "Female", "M": "Male"}).fillna(cohort_demo["sex"].astype(str))
-                        counts_matrix = pd.crosstab(cohort_demo["age_grp_cleaned"], cohort_demo["sex_label"])
-                        if not counts_matrix.empty:
-                            st.caption("Each cell is a count of reports for this age-band / sex intersection.")
-                            show(px.imshow(counts_matrix, text_auto=True, aspect="auto", color_continuous_scale=COLORS["colorscale"]), height=280)
-                        fatal_matrix = cohort_demo.pivot_table(
-                            index="age_grp_cleaned", columns="sex_label",
-                            values="outcome_severity", aggfunc=lambda x: (x == "fatal").mean() * 100,
-                        )
-                        if not fatal_matrix.empty:
-                            st.caption("Fatal share within each subgroup (%); small cells should be interpreted cautiously.")
-                            show(px.imshow(fatal_matrix.round(1), text_auto=".1f", aspect="auto", color_continuous_scale="Reds", labels={"color": "Fatal %"}), height=280)
+                        def _age_sex_body():
+                            if not {"age_grp_cleaned", "sex", "outcome_severity"}.issubset(filtered.columns):
+                                st.caption("—")
+                                return
+                            cohort_demo = filtered.copy()
+                            cohort_demo["sex_label"] = cohort_demo["sex"].map({"F": "Female", "M": "Male"}).fillna(cohort_demo["sex"].astype(str))
+                            counts_matrix = pd.crosstab(cohort_demo["age_grp_cleaned"], cohort_demo["sex_label"])
+                            fatal_matrix = cohort_demo.pivot_table(index="age_grp_cleaned", columns="sex_label", values="outcome_severity", aggfunc=lambda x: (x == "fatal").mean() * 100)
+                            a_, b_ = st.columns(2, gap="medium")
+                            with a_:
+                                if not counts_matrix.empty:
+                                    st.caption("Each cell is a count of reports for this age-band / sex intersection.")
+                                    show(px.imshow(counts_matrix, text_auto=True, aspect="auto", color_continuous_scale=COLORS["colorscale"]), height=235)
+                            with b_:
+                                if not fatal_matrix.empty:
+                                    st.caption("Fatal share within each subgroup (%); small cells should be interpreted cautiously.")
+                                    show(px.imshow(fatal_matrix.round(1), text_auto=".1f", aspect="auto", color_continuous_scale="Reds", labels={"color": "Fatal %"}), height=235)
 
-                    # ---------- SUB-TAB 4: CLINICAL CONTEXT ----------
+                        pb1, pb2, _pb_gap = st.columns([1, 1, 1.4], gap="small")
+                        with pb1:
+                            if st.button(L("Sex, severity & reporters", "الجنس والخطورة والمبلّغون"), key="wiz_open_patients_overview", icon=":material/groups:", use_container_width=True):
+                                open_popup(T("st_patients"), _patient_overview_body)
+                        with pb2:
+                            if st.button(L("Age × sex stratification", "التصنيف حسب العمر والجنس"), key="wiz_open_patients_agesex", icon=":material/grid_on:", use_container_width=True):
+                                open_popup(L("Age × Sex Subgroup Stratification", "تصنيف المجموعات حسب العمر والجنس"), _age_sex_body)
+
+                    # ---------- SECTION 4: CLINICAL CONTEXT ----------
                     if _wizard_subtab == "clinical":
-                        c1_, c2_ = st.columns(2, gap="large")
-                        ind_col = (
-                            "indication_imputed"
-                            if "indication_imputed" in COLS
-                            else ("indication" if "indication" in COLS else None)
-                        )
-                        if ind_col:
-                            with c1_:
-                                render_html(f'<div class="chart-title"><span>{html.escape(T("clin_ind"))}</span></div>')
-                                show(hbar(filtered[ind_col].dropna().value_counts().head(8).items(), "", "", T("case_count"), height=275))
-                        if "gen_indication" in COLS:
-                            with c2_:
-                                render_donut_with_legend(
-                                    filtered["gen_indication"].dropna().value_counts().head(8).items(),
-                                    T("clin_area"),
-                                    height=275,
-                                    center_label=T("case_count"),
-                                )
+                        ind_col = "indication_imputed" if "indication_imputed" in COLS else ("indication" if "indication" in COLS else None)
+                        cc1, cc2 = st.columns(2, gap="small")
+                        with cc1:
+                            if ind_col:
+                                _chart_title(T("clin_ind"))
+                                show(hbar(filtered[ind_col].dropna().value_counts().head(7).items(), "", "", T("case_count"), height=215))
+                        with cc2:
+                            if "gen_indication" in COLS:
+                                _chart_title(T("clin_area"))
+                                show(hbar(filtered["gen_indication"].dropna().value_counts().head(7).items(), "", "", T("case_count"), height=215))
 
-                        c3_, c4_ = st.columns(2, gap="large")
-                        if "dose_freq" in COLS:
-                            with c3_:
-                                render_html(f'<div class="chart-title"><span>{html.escape(T("clin_freq"))}</span></div>')
-                                show(hbar(filtered["dose_freq"].dropna().value_counts().head(8).items(), "", "", T("case_count"), height=275))
-                        if "dose_form" in COLS:
-                            with c4_:
-                                render_donut_with_legend(
-                                    filtered["dose_form"].dropna().value_counts().head(6).items(),
-                                    T("clin_form"),
-                                    height=275,
-                                    center_label=T("case_count"),
-                                )
+                        def _dosing_body():
+                            a_, b_ = st.columns(2, gap="medium")
+                            if "dose_freq" in COLS:
+                                with a_:
+                                    _chart_title(T("clin_freq"))
+                                    show(hbar(filtered["dose_freq"].dropna().value_counts().head(8).items(), "", "", T("case_count"), height=225))
+                            if "dose_form" in COLS:
+                                with b_:
+                                    render_donut_with_legend(filtered["dose_form"].dropna().value_counts().head(6).items(), T("clin_form"), height=225, center_label=T("case_count"))
+                            c_, d_ = st.columns(2, gap="medium")
+                            if "therapy_duration_days" in COLS:
+                                dur = pd.to_numeric(filtered["therapy_duration_days"], errors="coerce").dropna()
+                                with c_:
+                                    _chart_title(T("clin_dur"))
+                                    if len(dur) >= 5:
+                                        show(px.histogram(dur[dur <= 365], nbins=30, labels={"value": "Days", "count": T("case_count")}, color_discrete_sequence=[COLORS["primary"]]), height=215)
+                                        callout(T("clin_dur_med", d=dur.median(), n=len(dur)))
+                                    else:
+                                        st.caption(T("clin_none"))
+                            if "_tto" in COLS:
+                                tto = pd.to_numeric(filtered["_tto"], errors="coerce").dropna()
+                                with d_:
+                                    _chart_title(T("clin_tto"))
+                                    if len(tto) >= 5:
+                                        show(px.histogram(tto[tto <= 365], nbins=30, labels={"value": "Days", "count": T("case_count")}, color_discrete_sequence=[COLORS["primary"]]), height=215)
+                                        callout(T("clin_tto_med", d=tto.median(), n=len(tto)))
+                                    else:
+                                        st.caption(T("clin_none"))
 
-                        d1_, d2_ = st.columns(2, gap="large")
-                        if "therapy_duration_days" in COLS:
-                            dur = pd.to_numeric(filtered["therapy_duration_days"], errors="coerce").dropna()
-                            with d1_:
-                                render_html(f'<div class="chart-title"><span>{html.escape(T("clin_dur"))}</span></div>')
-                                if len(dur) >= 5:
-                                    show(
-                                        px.histogram(
-                                            dur[dur <= 365],
-                                            nbins=30,
-                                            labels={"value": "Days", "count": T("case_count")},
-                                            color_discrete_sequence=[COLORS["primary"]],
-                                        ),
-                                        height=255,
-                                    )
-                                    callout(T("clin_dur_med", d=dur.median(), n=len(dur)))
-                                else:
-                                    st.caption(T("clin_none"))
-                        if "_tto" in COLS:
-                            tto = pd.to_numeric(filtered["_tto"], errors="coerce").dropna()
-                            with d2_:
-                                render_html(f'<div class="chart-title"><span>{html.escape(T("clin_tto"))}</span></div>')
-                                if len(tto) >= 5:
-                                    show(
-                                        px.histogram(
-                                            tto[tto <= 365],
-                                            nbins=30,
-                                            labels={"value": "Days", "count": T("case_count")},
-                                            color_discrete_sequence=[COLORS["primary"]],
-                                        ),
-                                        height=255,
-                                    )
-                                    callout(T("clin_tto_med", d=tto.median(), n=len(tto)))
-                                else:
-                                    st.caption(T("clin_none"))
+                        def _dechal_body():
+                            _chart_title(T("dechal_title"))
+                            for colname, msg in [("dechal", "dechal_text"), ("rechal", "rechal_text")]:
+                                if colname in COLS:
+                                    vc = filtered[colname].astype(str).str.lower().value_counts()
+                                    yes, no = int(vc.get("yes", 0)), int(vc.get("no", 0))
+                                    if yes + no >= 5:
+                                        callout(T(msg, p=yes / (yes + no) * 100, n=yes + no))
+                                    else:
+                                        st.caption(T("clin_none"))
 
-                        render_html(f'<div class="chart-title"><span>{html.escape(T("dechal_title"))}</span></div>')
-                        for colname, msg in [("dechal", "dechal_text"), ("rechal", "rechal_text")]:
-                            if colname in COLS:
-                                vc = filtered[colname].astype(str).str.lower().value_counts()
-                                yes, no = int(vc.get("yes", 0)), int(vc.get("no", 0))
-                                if yes + no >= 5:
-                                    callout(T(msg, p=yes / (yes + no) * 100, n=yes + no))
-                                else:
-                                    st.caption(T("clin_none"))
+                        def _coreported_body():
+                            a_, b_ = st.columns(2, gap="medium")
+                            with a_:
+                                if ID_COL:
+                                    ids = set(filtered[ID_COL])
+                                    others = df_faers[df_faers[ID_COL].isin(ids) & (df_faers[DRUG_COL] != drug)][DRUG_COL].dropna()
+                                    if not others.empty:
+                                        _chart_title(T("coreported_title"))
+                                        render_themed_table(others.value_counts().head(10).rename_axis(T("col_drug")).reset_index(name=T("col_count")), height=330)
+                            with b_:
+                                if "mfr_sndr" in COLS:
+                                    _chart_title(T("mfr_title"))
+                                    render_themed_table(filtered["mfr_sndr"].dropna().value_counts().head(8).rename_axis("Manufacturer").reset_index(name=T("col_count")), height=330)
 
-                        m_c1, m_c2 = st.columns(2, gap="large")
-                        with m_c1:
-                            if ID_COL:
-                                ids = set(filtered[ID_COL])
-                                others = df_faers[df_faers[ID_COL].isin(ids) & (df_faers[DRUG_COL] != drug)][DRUG_COL].dropna()
-                                if not others.empty:
-                                    render_html(f'<div class="chart-title"><span>{html.escape(T("coreported_title"))}</span></div>')
-                                    render_themed_table(
-                                        others.value_counts()
-                                        .head(10)
-                                        .rename_axis(T("col_drug"))
-                                        .reset_index(name=T("col_count")),
-                                        height=260,
-                                    )
-                        with m_c2:
-                            if "mfr_sndr" in COLS:
-                                render_html(f'<div class="chart-title"><span>{html.escape(T("mfr_title"))}</span></div>')
-                                render_themed_table(
-                                    filtered["mfr_sndr"]
-                                    .dropna()
-                                    .value_counts()
-                                    .head(8)
-                                    .rename_axis("Manufacturer")
-                                    .reset_index(name=T("col_count")),
-                                    height=260,
-                                )
-
-                        tc = time_counts(filtered)
-                        render_html(f'<div class="chart-title"><span>{html.escape(T("trend_title"))}</span></div>')
-                        if tc is None:
-                            render_status_card(T("trend_na"), title=T("empty_chart_title"), icon="◷", tone="info")
-                        else:
+                        def _trend_body():
+                            tc = time_counts(filtered)
+                            _chart_title(T("trend_title"))
+                            if tc is None:
+                                render_status_card(T("trend_na"), title=T("empty_chart_title"), icon="◷", tone="info")
+                                return
                             if META.get("period_equal"):
                                 callout(T("sample_note"), "warn")
-                            figt = go.Figure(
-                                go.Scatter(
-                                    x=tc.index.astype(str),
-                                    y=tc.values,
-                                    mode="lines+markers+text",
-                                    text=[f"{int(v):,}" for v in tc.values],
-                                    textposition="top center",
-                                    textfont=dict(size=11, color=COLORS["primary"]),
-                                    line=dict(color=COLORS["primary"], width=3, shape="spline"),
-                                    marker=dict(size=7, color=COLORS["primary"], line=dict(width=1.5, color=COLORS["card"])),
-                                    fill="tozeroy",
-                                    fillcolor=hex_rgba(COLORS["primary"], 0.14),
-                                    hovertemplate="<b>%{x}</b>: %{y:,}<extra></extra>",
-                                )
-                            )
+                            figt = go.Figure(go.Scatter(
+                                x=tc.index.astype(str), y=tc.values, mode="lines+markers+text",
+                                text=[f"{int(v):,}" for v in tc.values], textposition="top center",
+                                textfont=dict(size=11, color=COLORS["primary"]),
+                                line=dict(color=COLORS["primary"], width=3, shape="spline"),
+                                marker=dict(size=7, color=COLORS["primary"], line=dict(width=1.5, color=COLORS["card"])),
+                                fill="tozeroy", fillcolor=hex_rgba(COLORS["primary"], 0.14),
+                                hovertemplate="<b>%{x}</b>: %{y:,}<extra></extra>",
+                            ))
                             figt.update_yaxes(showgrid=True, gridcolor=GRID)
-                            show(figt, height=255)
+                            show(figt, height=235)
 
-                    # ---------- SUB-TAB 5: AI ANALYSIS & EXPORT ----------
+                        kb = st.columns(4, gap="small")
+                        for slot_, key_, icon_, label_, title_, body_ in [
+                            (kb[0], "wiz_open_clin_dosing", ":material/medication:", L("Dosing & therapy timing", "الجرعات وتوقيت العلاج"), T("clin_freq"), _dosing_body),
+                            (kb[1], "wiz_open_clin_dechal", ":material/replay:", L("Dechallenge & rechallenge", "إيقاف الدواء وإعادته"), T("dechal_title"), _dechal_body),
+                            (kb[2], "wiz_open_clin_coreported", ":material/medication_liquid:", L("Co-reported drugs & makers", "الأدوية المرافقة والمصنّعون"), T("coreported_title"), _coreported_body),
+                            (kb[3], "wiz_open_clin_trend", ":material/show_chart:", L("Reporting trend", "اتجاه الإبلاغ"), T("trend_title"), _trend_body),
+                        ]:
+                            with slot_:
+                                if st.button(label_, key=key_, icon=icon_, use_container_width=True):
+                                    open_popup(title_, body_)
+
+                    # ---------- SECTION 5: AI ANALYSIS & EXPORT ----------
                     if _wizard_subtab == "report":
-                        render_html(f'<div class="chart-title"><span>{html.escape(T("explain_title"))}</span></div>')
+                        _chart_title(T("explain_title"))
                         callout(build_analysis(drug, n, top_effects, group_counts, fatal_pct, severe_pct, flagged))
 
-                        provider_picker("rep")
-                        prov = st.session_state.get("ai_provider", "gemini")
-                        ai_key = (drug, tuple(st.session_state[k] for k in FILTER_KEYS), lang, n, prov)
-                        if st.button("✦  " + T("ai_btn", p=PROVIDERS[prov]["name"]), type="primary"):
-                            top_txt = "; ".join(f"{e}: {c} reports ({c / max(n, 1) * 100:.1f}%)" for e, c in top_effects[:8])
-                            prompt = (
-                                f"Drug: {drug}. Filters (age/sex/route/severity/role): "
-                                f"{[tr(st.session_state[k]) for k in FILTER_KEYS]}. Matching reports: {n} "
-                                f"(of {len(drug_df)} for this drug; filters relaxed: {fallback}). "
-                                f"Fatal: {fatal_pct:.1f}%, severe: {severe_pct:.1f}%. Top reactions: {top_txt}. "
-                                f"Outcomes: {outcomes_items}. "
-                                f"Flagged disproportionality signals (PRR>=2, chi2>=4, n>=3): {flagged or 'none'}. "
-                                f"Write in {'Arabic' if lang == 'العربية' else 'English'}."
-                            )
-                            with status_progress(
-                                T("loading_summary_body"), T("loading_summary_title"), icon="✦", tone="info",
-                            ):
-                                text, err = call_llm(
-                                    "You summarize FDA FAERS adverse event data for clinicians and patients. Use ONLY the "
-                                    "numbers provided. Never give treatment advice or say a drug 'causes' a reaction. State "
-                                    "that reports do not prove causation and that FAERS has no denominator. Keep it under 180 words.",
-                                    prompt,
-                                    700,
-                                    prov,
+                        def _ai_body():
+                            provider_picker("rep")
+                            prov = st.session_state.get("ai_provider", "gemini")
+                            ai_key = (drug, tuple(st.session_state[k] for k in FILTER_KEYS), lang, n, prov)
+                            if st.button("✦  " + T("ai_btn", p=PROVIDERS[prov]["name"]), type="primary", key="wiz_ai_generate"):
+                                top_txt = "; ".join(f"{e}: {c} reports ({c / max(n, 1) * 100:.1f}%)" for e, c in top_effects[:8])
+                                prompt = (
+                                    f"Drug: {drug}. Filters (age/sex/route/severity/role): "
+                                    f"{[tr(st.session_state[k]) for k in FILTER_KEYS]}. Matching reports: {n} "
+                                    f"(of {len(drug_df)} for this drug; filters relaxed: {fallback}). "
+                                    f"Fatal: {fatal_pct:.1f}%, severe: {severe_pct:.1f}%. Top reactions: {top_txt}. "
+                                    f"Outcomes: {outcomes_items}. "
+                                    f"Flagged disproportionality signals (PRR>=2, chi2>=4, n>=3): {flagged or 'none'}. "
+                                    f"Write in {'Arabic' if lang == 'العربية' else 'English'}."
                                 )
-                            if err:
-                                show_ai_error(err, prov)
-                            else:
-                                st.session_state.ai_cache[ai_key] = text
-                                show_ai_meta(prov)
-                        if ai_key in st.session_state.ai_cache:
-                            render_html(f'<div class="chart-title"><span>{html.escape(T("ai_title"))} &middot; {html.escape(PROVIDERS[prov]["name"])}</span></div>')
-                            callout(html.escape(st.session_state.ai_cache[ai_key]).replace("\n", "<br>"))
+                                with status_progress(T("loading_summary_body"), T("loading_summary_title"), icon="✦", tone="info"):
+                                    text, err = call_llm(
+                                        "You summarize FDA FAERS adverse event data for clinicians and patients. Use ONLY the "
+                                        "numbers provided. Never give treatment advice or say a drug 'causes' a reaction. State "
+                                        "that reports do not prove causation and that FAERS has no denominator. Keep it under 180 words.",
+                                        prompt, 700, prov,
+                                    )
+                                if err:
+                                    show_ai_error(err, prov)
+                                else:
+                                    st.session_state.ai_cache[ai_key] = text
+                                    show_ai_meta(prov)
+                            if ai_key in st.session_state.ai_cache:
+                                _chart_title(T("ai_title") + " · " + PROVIDERS[prov]["name"])
+                                callout(html.escape(st.session_state.ai_cache[ai_key]).replace("\n", "<br>"))
 
-                        def raw(v_):
-                            return "Any" if v_ in (None, ANY) else v_
+                        def _export_body():
+                            def raw(v_):
+                                return "Any" if v_ in (None, ANY) else v_
+                            info = {
+                                "drug": drug, "age_group": raw(st.session_state.age_group), "gender": raw(st.session_state.gender),
+                                "route": raw(st.session_state.route), "severity": raw(st.session_state.severity), "role": raw(st.session_state.suspect_role),
+                            }
+                            ref_parts = []
+                            for lbl, k_ in [("country", "rf_country"), ("area", "rf_area"), ("reporter", "rf_occ"), ("form", "rf_form")]:
+                                if st.session_state.get(k_):
+                                    ref_parts.append(f"{lbl}={'/'.join(map(str, st.session_state[k_]))}")
+                            if st.session_state.get("rf_years"):
+                                ref_parts.append(f"years={st.session_state['rf_years'][0]}-{st.session_state['rf_years'][1]}")
+                            refine_txt = "; ".join(ref_parts)
+                            note = st.text_input(T("note_label"), key="note_input")
+                            st.caption("لا تُدخل أسماء المرضى أو أرقام الملفات أو أي معلومات تعريفية/صحية شخصية." if lang == "العربية" else "Do not enter patient names, medical record numbers, contact details, or other identifying/private health information. Notes are session-local.")
+                            col_pdf, col_xlsx, col_save = st.columns(3)
+                            en_outcomes = [(OUTCOME_LABELS.get(c, (c, c))[0], v) for c, v in out_counts.most_common()]
+                            with col_pdf:
+                                if lang == "العربية" and not any((Path(__file__).resolve().parent / "fonts" / name).is_file() for name in ["Amiri-Regular.ttf", "Tajawal-Regular.ttf"]):
+                                    st.caption("لإخراج PDF عربي صحيح، أضف Amiri-Regular.ttf أو Tajawal-Regular.ttf داخل مجلد fonts/.")
+                                st.download_button("⇩  " + T("dl_pdf"), data=generate_faers_pdf(info, top_effects, n, len(drug_df), sig_df, fallback, refine_txt, en_outcomes),
+                                                   file_name=f"FAERS_Patient_Report_{drug}.pdf", mime="application/pdf", type="primary", use_container_width=True, key="wiz_dl_pdf")
+                            with col_xlsx:
+                                if XLSX_OK:
+                                    st.download_button("⇩  " + T("dl_xlsx"), data=build_excel(info, top_effects, sig_df, n, en_outcomes),
+                                                       file_name=f"FAERS_{drug}.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                                       type="primary", use_container_width=True, key="wiz_dl_xlsx")
+                                else:
+                                    st.caption("pip install openpyxl -> Excel export")
+                            with col_save:
+                                if st.button("▣  " + T("save_record"), type="primary", use_container_width=True, key="wiz_save_record"):
+                                    rec = dict(info)
+                                    rec.update({"n_reports": n, "top_reaction": top_effects[0][0] if top_effects else "", "note": note,
+                                                "refinements": refine_txt, "saved_at": datetime.datetime.now().isoformat(timespec="seconds")})
+                                    st.session_state.saved_records.append(rec)
+                                    persist_records()
+                                    callout(T("saved_ok"), "ok")
+                                    st.toast(T("saved_ok"), icon="✅")
+                            st.caption(T("share_hint"))
 
-                        info = {
-                            "drug": drug,
-                            "age_group": raw(st.session_state.age_group),
-                            "gender": raw(st.session_state.gender),
-                            "route": raw(st.session_state.route),
-                            "severity": raw(st.session_state.severity),
-                            "role": raw(st.session_state.suspect_role),
-                        }
-                        ref_parts = []
-                        for lbl, k_ in [("country", "rf_country"), ("area", "rf_area"), ("reporter", "rf_occ"), ("form", "rf_form")]:
-                            if st.session_state.get(k_):
-                                ref_parts.append(f"{lbl}={'/'.join(map(str, st.session_state[k_]))}")
-                        if st.session_state.get("rf_years"):
-                            ref_parts.append(f"years={st.session_state['rf_years'][0]}-{st.session_state['rf_years'][1]}")
-                        refine_txt = "; ".join(ref_parts)
-
-                        note = st.text_input(T("note_label"), key="note_input")
-                        st.caption("لا تُدخل أسماء المرضى أو أرقام الملفات أو أي معلومات تعريفية/صحية شخصية." if lang == "العربية" else "Do not enter patient names, medical record numbers, contact details, or other identifying/private health information. Notes are session-local.")
-                        col_pdf, col_xlsx, col_save = st.columns(3)
-                        en_outcomes = [(OUTCOME_LABELS.get(c, (c, c))[0], v) for c, v in out_counts.most_common()]
-                        with col_pdf:
-                            if lang == "العربية" and not any((Path(__file__).resolve().parent / "fonts" / name).is_file() for name in ["Amiri-Regular.ttf", "Tajawal-Regular.ttf"]):
-                                st.caption("لإخراج PDF عربي صحيح، أضف Amiri-Regular.ttf أو Tajawal-Regular.ttf داخل مجلد fonts/." )
-                            st.download_button(
-                                "⇩  " + T("dl_pdf"),
-                                data=generate_faers_pdf(info, top_effects, n, len(drug_df), sig_df, fallback, refine_txt, en_outcomes),
-                                file_name=f"FAERS_Patient_Report_{drug}.pdf",
-                                mime="application/pdf",
-                                type="primary",
-                                use_container_width=True,
-                            )
-                        with col_xlsx:
-                            if XLSX_OK:
-                                st.download_button(
-                                    "⇩  " + T("dl_xlsx"),
-                                    data=build_excel(info, top_effects, sig_df, n, en_outcomes),
-                                    file_name=f"FAERS_{drug}.xlsx",
-                                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                                    type="primary",
-                                    use_container_width=True,
-                                )
-                            else:
-                                st.caption("pip install openpyxl -> Excel export")
-                        with col_save:
-                            if st.button("▣  " + T("save_record"), type="primary", use_container_width=True):
-                                rec = dict(info)
-                                rec.update(
-                                    {
-                                        "n_reports": n,
-                                        "top_reaction": top_effects[0][0] if top_effects else "",
-                                        "note": note,
-                                        "refinements": refine_txt,
-                                        "saved_at": datetime.datetime.now().isoformat(timespec="seconds"),
-                                    }
-                                )
-                                st.session_state.saved_records.append(rec)
-                                persist_records()
-                                callout(T("saved_ok"), "ok")
-                        st.caption(T("share_hint"))
+                        rb_a, rb_b, _rb_gap2 = st.columns([1, 1, 1.4], gap="small")
+                        with rb_a:
+                            if st.button(L("AI summary", "ملخص الذكاء الاصطناعي"), key="wiz_open_ai", icon=":material/auto_awesome:", type="primary", use_container_width=True):
+                                open_popup(T("ai_title"), _ai_body)
+                        with rb_b:
+                            if st.button(L("Export & save record", "تصدير وحفظ السجل"), key="wiz_open_export", icon=":material/download:", type="primary", use_container_width=True):
+                                open_popup(L("Export & save record", "تصدير وحفظ السجل"), _export_body)
 
             # ---- Navigation Buttons (Steps 1-6) ----
             if step < TOTAL_STEPS:
