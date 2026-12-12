@@ -48,79 +48,6 @@ The application is designed to work with FDA FAERS data. FAERS is a spontaneous-
 
 Always consult the original FDA documentation and relevant clinical or regulatory sources when interpreting findings.
 
-## Getting Started
-
-### 1. Clone the repository
-
-```bash
-git clone https://github.com/<your-username>/<your-repository>.git
-cd <your-repository>
-```
-
-Replace the placeholders with the repository's actual GitHub username and repository name.
-
-### 2. Create and activate a virtual environment
-
-**Windows (PowerShell):**
-
-```powershell
-python -m venv .venv
-.venv\Scripts\Activate.ps1
-```
-
-**macOS / Linux:**
-
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-```
-
-### 3. Install dependencies
-
-If the repository includes a `requirements.txt` file:
-
-```bash
-pip install -r requirements.txt
-```
-
-### 4. Add the required data
-
-Place the FAERS dataset in the location and filename expected by the application. Check the repository's data-loading configuration and documentation before renaming or moving data files.
-
-Do not commit sensitive, confidential, or otherwise restricted data to a public repository.
-
-### 5. Configure optional AI services
-
-AI-assisted features may require an API key from a supported provider. Configure credentials through Streamlit secrets or environment variables, according to the application's configuration.
-
-For Streamlit Community Cloud, add secrets through the app's **Settings → Secrets** page. Keep API keys private:
-
-- Never hard-code API keys in Python files.
-- Never commit secrets or `.env` files to GitHub.
-- Use the minimum permissions and spending limits available from the provider.
-- Restrict access to the deployed application when it exposes paid API-backed features.
-
-### 6. Run the application
-
-```bash
-streamlit run app.py
-```
-
-Streamlit will display a local URL in the terminal. Open that URL in your browser to use the application.
-
-## Deployment
-
-The application can be deployed using **Streamlit Community Cloud**:
-
-1. Push the project to a GitHub repository.
-2. Sign in to Streamlit Community Cloud and connect your GitHub account.
-3. Create a new app and select the repository and branch.
-4. Set `app.py` as the application entry point.
-5. Configure required secrets in the app settings.
-6. Deploy the application and review the deployment logs if any issue occurs.
-
-Make sure the required data files and dependencies are available in the deployed environment. Large datasets may require an appropriate storage or hosting strategy.
-
 ## Repository Structure
 
 The exact structure may evolve as the project develops. A typical layout includes:
@@ -160,10 +87,6 @@ Contributions, suggestions, and issue reports are welcome. When proposing change
 2. Keep changes focused and maintainable.
 3. Test the application locally before submitting a pull request.
 4. Do not include API keys, private credentials, or restricted data in commits.
-
-## License
-
-Add the license that applies to this repository and its code. The FAERS data source may have separate terms, notices, and usage conditions; review those independently before redistributing data.
 
 ## Acknowledgments
 
